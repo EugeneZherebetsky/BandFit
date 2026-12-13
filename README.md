@@ -15,3 +15,11 @@ npm run dev
 npm run lint
 npm run build
 ```
+
+## Deployment
+
+Cloudflare deploys `main` automatically as a Worker serving the built app (`wrangler.jsonc`):
+build command `npm run build`, deploy command `npx wrangler deploy`, which uploads `dist/`.
+
+- Custom domain: `fit.ezherebetskii.com` (Wrangler creates its DNS record on the first deploy).
+- Workout data lives only in each browser's local storage. Changing the domain starts with empty data, so export a backup in Settings first.

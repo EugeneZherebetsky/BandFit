@@ -9,6 +9,14 @@ const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isInt = (v: unknown, min: number, max: number): v is number => Number.isInteger(v) && (v as number) >= min && (v as number) <= max
 
+/** A real yyyy-mm-dd date: rejects values like 2026-13-01 that Date would silently roll over. */
+function isCalendarDate(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
+  const [y, m, d] = v.split('-').map(Number)
+  const date = new Date(y, m - 1, d)
+  return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d
+}
+
 function toSet(v: unknown): SetLog | null {
   if (!isObj(v) || !isInt(v.reps, 0, 1000) || !isInt(v.band, 0, 5) || typeof v.done !== 'boolean') return null
   return { reps: v.reps, band: v.band as BandLevel, done: v.done }
@@ -27,7 +35,7 @@ export function toSession(v: unknown): Session | null {
   const { id, workout, startedAt, endedAt, durationSec, week, effort, notes } = v
   if (typeof id !== 'string' || !id || (workout !== 'A' && workout !== 'B')) return null
   if (!isNum(startedAt) || !isNum(endedAt) || !isNum(durationSec) || durationSec < 0 || !isInt(week, 1, 10_000)) return null
-  if (!Array.isArray(v.exercises)) return null
+  if (!Array.isArray(v.exercises) || v.exercises.length === 0) return null
   const exercises = v.exercises.map(toExerciseLog)
   if (exercises.some((e) => e === null)) return null
   return {
@@ -62,7 +70,7 @@ export function cleanSessions(list: unknown): { sessions: Session[]; dropped: nu
 export function cleanSettings(v: unknown): Settings {
   const out: Settings = { ...DEFAULT_SETTINGS, swaps: {} }
   if (!isObj(v)) return out
-  if (v.programStart === null || (typeof v.programStart === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v.programStart))) out.programStart = v.programStart
+  if (v.programStart === null || isCalendarDate(v.programStart)) out.programStart = v.programStart
   for (const k of ['hasDoorAnchor', 'sound', 'vibration', 'keepAwake', 'showSafetyCheck'] as const) {
     if (typeof v[k] === 'boolean') out[k] = v[k]
   }
