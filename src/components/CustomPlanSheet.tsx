@@ -10,6 +10,7 @@ import {
 } from '../data/catalog'
 import { MUSCLE_GROUPS } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
+import { PLAN_PRESETS } from '../data/presets'
 import { WORKOUTS } from '../data/program'
 import { bandLabelL, localizeGroup, pluralExercises, unitLabel, useI18n } from '../lib/i18n'
 import { estimateCustomMinutes } from '../lib/progress'
@@ -209,7 +210,7 @@ export function CustomPlanSheet({
       {!initial && (
         <div className="row wrap" style={{ gap: 8 }}>
           <span className="tiny muted" style={{ width: '100%' }}>
-            {t('Quick start from a standard workout:', 'Быстрый старт на основе стандартной:')}
+            {t('Quick start from a preset template:', 'Быстрый старт из готового шаблона:')}
           </span>
           <button
             type="button"
@@ -218,10 +219,11 @@ export function CustomPlanSheet({
             id="plan-copy-a"
             onClick={() => {
               setItems(itemsFromWorkout('A'))
-              if (!name.trim()) setName(t('Custom Workout A', 'Своя тренировка A'))
+              setName(t('Custom Workout A', 'Своя тренировка A'))
+              setNotes('')
             }}
           >
-            {t('Copy Workout A', 'Взять тренировку A')}
+            {t('Workout A', 'Тренировка A')}
           </button>
           <button
             type="button"
@@ -230,11 +232,38 @@ export function CustomPlanSheet({
             id="plan-copy-b"
             onClick={() => {
               setItems(itemsFromWorkout('B'))
-              if (!name.trim()) setName(t('Custom Workout B', 'Своя тренировка B'))
+              setName(t('Custom Workout B', 'Своя тренировка B'))
+              setNotes('')
             }}
           >
-            {t('Copy Workout B', 'Взять тренировку B')}
+            {t('Workout B', 'Тренировка B')}
           </button>
+          {PLAN_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="btn btn-ghost"
+              style={{ minHeight: 36, fontSize: '0.84rem', padding: '0 13px' }}
+              id={`plan-preset-${preset.id}`}
+              onClick={() => {
+                setItems(
+                  preset.items.map((item) => ({
+                    ...item,
+                    ...(item.loadType === 'weight' && item.weight !== undefined
+                      ? {
+                          weight: convertWeight(item.weight, 'kg', settings.weightUnit),
+                          weightUnit: settings.weightUnit,
+                        }
+                      : {}),
+                  })),
+                )
+                setName(lang === 'ru' ? preset.nameRu : preset.nameEn)
+                setNotes(lang === 'ru' ? preset.notesRu : preset.notesEn)
+              }}
+            >
+              {lang === 'ru' ? preset.nameRu : preset.nameEn}
+            </button>
+          ))}
           {items.length > 0 && (
             <button
               type="button"
