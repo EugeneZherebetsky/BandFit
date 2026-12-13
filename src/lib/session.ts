@@ -1,7 +1,7 @@
 import { getExercise } from '../data/exercises'
 import { WORKOUTS, toBlocks } from '../data/program'
 import type { Slot } from '../data/program'
-import { lastLogFor, resolveExercise, setsFor, weekInfo } from './progress'
+import { isRecoverWeek, lastLogFor, resolveExercise, setsFor, weekInfo } from './progress'
 import type { ExerciseLog, Session, Settings, WorkoutId } from './types'
 
 export type Stage = 'safety' | 'warmup' | 'main' | 'cooldown' | 'finish'
@@ -63,10 +63,13 @@ export function createSession(
   const exercises: ExerciseLog[] = slots.map((slot) => {
     const exerciseId = resolveExercise(workout, slot, settings)
     const n = setsFor(slot, info.phase.id)
-    const last = lastLogFor(sessions, exerciseId)
+    // Base suggestions on the last normal (non-Recover) session, so Recover-week bands
+    // don't compound session after session or carry over into the next cycle.
+    const last = lastLogFor(sessions, exerciseId, { skipRecover: true }) ?? lastLogFor(sessions, exerciseId)
+    const lastWasRecover = !!last && isRecoverWeek(last.session.week)
     const ex = getExercise(exerciseId)
-    // Recover week: suggest one band lighter than last time.
-    const lighter = info.phase.id === 'recover'
+    // Recover week: suggest one band lighter than in normal training (once, not per session).
+    const lighter = info.phase.id === 'recover' && !lastWasRecover
     return {
       slotId: slot.label,
       exerciseId,

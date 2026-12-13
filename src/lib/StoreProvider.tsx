@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { cleanSessions, cleanSettings, parseBackup } from './backup'
 import { todayISO } from './progress'
 import { STORAGE_KEYS, StoreContext, readJSON } from './store'
 import type { Store } from './store'
@@ -8,11 +9,8 @@ import { DEFAULT_SETTINGS } from './types'
 import type { Session, Settings } from './types'
 
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<Settings>(() => ({
-    ...DEFAULT_SETTINGS,
-    ...readJSON<Partial<Settings>>(STORAGE_KEYS.settings, {}),
-  }))
-  const [sessions, setSessions] = useState<Session[]>(() => readJSON<Session[]>(STORAGE_KEYS.sessions, []))
+  const [settings, setSettings] = useState<Settings>(() => cleanSettings(readJSON<unknown>(STORAGE_KEYS.settings, {})))
+  const [sessions, setSessions] = useState<Session[]>(() => cleanSessions(readJSON<unknown>(STORAGE_KEYS.sessions, [])).sessions)
   const [active, setActiveState] = useState<ActiveSession | null>(() =>
     readJSON<ActiveSession | null>(STORAGE_KEYS.active, null),
   )
@@ -34,10 +32,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const deleteSession = useCallback((id: string) => setSessions((list) => list.filter((x) => x.id !== id)), [])
 
   const importData = useCallback((data: unknown) => {
-    const d = data as { settings?: Partial<Settings>; sessions?: Session[] }
-    if (!d || !Array.isArray(d.sessions)) throw new Error('This file does not look like a BandFit backup.')
-    setSessions([...d.sessions].sort((a, b) => a.startedAt - b.startedAt))
-    if (d.settings) setSettings({ ...DEFAULT_SETTINGS, ...d.settings })
+    const backup = parseBackup(data)
+    setSessions(backup.sessions)
+    if (backup.settings) setSettings(backup.settings)
+    return { imported: backup.sessions.length, dropped: backup.dropped }
   }, [])
 
   const resetAll = useCallback(() => {
