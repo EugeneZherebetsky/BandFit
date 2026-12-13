@@ -46,15 +46,20 @@ export function weekInfo(programStart: string | null, at = new Date()): WeekInfo
   const start = parseISO(programStart)
   const days = Math.floor((startOfDay(at).getTime() - start.getTime()) / DAY)
   const week = Math.max(1, Math.floor(days / 7) + 1)
-  let planWeek = week
-  let cycle = 1
-  if (week > 8) {
-    // Weeks 3–8 repeat with heavier bands.
-    const k = week - 9
-    planWeek = (k % 6) + 3
-    cycle = Math.floor(k / 6) + 2
-  }
+  const { planWeek, cycle } = planWeekFor(week)
   return { week, planWeek, cycle, phase: PHASES[phaseForPlanWeek(planWeek)] }
+}
+
+/** Maps an absolute program week to its week inside the 8-week plan. Weeks 3–8 repeat after week 8. */
+export function planWeekFor(week: number): { planWeek: number; cycle: number } {
+  if (week <= 8) return { planWeek: Math.max(1, week), cycle: 1 }
+  const k = week - 9
+  return { planWeek: (k % 6) + 3, cycle: Math.floor(k / 6) + 2 }
+}
+
+/** True when an absolute program week is a Recover (deload) week. */
+export function isRecoverWeek(week: number): boolean {
+  return phaseForPlanWeek(planWeekFor(week).planWeek) === 'recover'
 }
 
 function startOfDay(d: Date): Date {
@@ -87,9 +92,14 @@ export function nextWorkout(sessions: Session[]): WorkoutId {
   return last.workout === 'A' ? 'B' : 'A'
 }
 
-export function lastLogFor(sessions: Session[], exerciseId: number): { log: ExerciseLog; session: Session } | null {
+export function lastLogFor(
+  sessions: Session[],
+  exerciseId: number,
+  opts: { skipRecover?: boolean } = {},
+): { log: ExerciseLog; session: Session } | null {
   for (let i = sessions.length - 1; i >= 0; i--) {
     const s = sessions[i]
+    if (opts.skipRecover && isRecoverWeek(s.week)) continue
     const log = s.exercises.find((e) => e.exerciseId === exerciseId && e.sets.some((x) => x.done))
     if (log) return { log, session: s }
   }

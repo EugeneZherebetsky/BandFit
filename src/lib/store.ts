@@ -10,7 +10,8 @@ export interface Store {
   setActive: (next: ActiveSession | null | ((prev: ActiveSession | null) => ActiveSession | null)) => void
   saveSession: (s: Session) => void
   deleteSession: (id: string) => void
-  importData: (data: unknown) => void
+  /** Replaces saved workouts with a validated backup. Throws a user-facing message if the file is unusable. */
+  importData: (data: unknown) => { imported: number; dropped: number }
   resetAll: () => void
 }
 

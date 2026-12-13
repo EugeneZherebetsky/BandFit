@@ -29,10 +29,10 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
     if (!file) return
     try {
       const parsed = JSON.parse(await file.text())
-      importData(parsed)
-      onToast('Backup imported')
+      const { imported, dropped } = importData(parsed)
+      onToast(dropped ? `Imported ${imported} workouts, skipped ${dropped} unreadable` : `Imported ${imported} workouts`)
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Could not read backup file')
+      onToast(err instanceof SyntaxError ? 'This file is not valid JSON.' : err instanceof Error ? err.message : 'Could not read backup file')
     }
   }
 
