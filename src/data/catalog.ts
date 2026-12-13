@@ -34,7 +34,15 @@ export interface RepDbExercise {
 }
 
 const DATA_URL = `${import.meta.env.BASE_URL}repdb/exercises.json`
+const DATA_RU_URL = `${import.meta.env.BASE_URL}repdb/exercises.ru.json`
 const REPDB_BASE = `${import.meta.env.BASE_URL}repdb/`
+
+interface RepDbRuEntry {
+  name: string
+  description?: string
+  instructions?: string[]
+  tips?: string[]
+}
 
 /** The 3 muscle slugs in exercises.json that do not have a dedicated .webp icon file. */
 const MISSING_MUSCLE_ICONS = new Set(['forearms', 'quadratus_lumborum', 'supraspinatus'])
@@ -88,6 +96,8 @@ function mapBodyPartToGroup(e: RepDbExercise): MuscleGroup {
 let cached: RepDbExercise[] | null = null
 let byId = new Map<string, RepDbExercise>()
 let inflight: Promise<RepDbExercise[]> | null = null
+let cachedRu: Record<string, RepDbRuEntry> | null = null
+let inflightRu: Promise<Record<string, RepDbRuEntry>> | null = null
 const listeners = new Set<() => void>()
 
 export function loadCatalog(): Promise<RepDbExercise[]> {
@@ -112,19 +122,42 @@ export function loadCatalog(): Promise<RepDbExercise[]> {
   return inflight
 }
 
-/** Reactive hook that lazy-loads all 708 bundled RepDB exercises once. */
+export function loadCatalogRu(): Promise<Record<string, RepDbRuEntry>> {
+  if (cachedRu) return Promise.resolve(cachedRu)
+  if (!inflightRu) {
+    inflightRu = fetch(DATA_RU_URL)
+      .then((res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        return res.json() as Promise<Record<string, RepDbRuEntry>>
+      })
+      .then((map) => {
+        cachedRu = map
+        if (cached) cached = [...cached]
+        listeners.forEach((fn) => fn())
+        return map
+      })
+      .catch(() => {
+        inflightRu = null
+        return {}
+      })
+  }
+  return inflightRu
+}
+
+/** Reactive hook that lazy-loads all 708 bundled RepDB exercises once (and Russian text when needed). */
 export function useCatalog(): { items: RepDbExercise[]; loading: boolean } {
   const [items, setItems] = useState<RepDbExercise[]>(() => cached ?? [])
   const [loading, setLoading] = useState(() => cached === null)
 
   useEffect(() => {
-    if (cached) return
     let active = true
-    void loadCatalog().then((list) => {
-      if (!active) return
-      setItems(list)
-      setLoading(false)
-    })
+    if (!cached) {
+      void loadCatalog().then((list) => {
+        if (!active) return
+        setItems(list)
+        setLoading(false)
+      })
+    }
     const onUpdate = () => {
       if (active && cached) {
         setItems(cached)
@@ -197,8 +230,16 @@ function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
   const prim = c.primary_muscles ?? []
   const sec = c.secondary_muscles ?? []
   const focus = prim.map((m) => formatSlugL(m, lang)).join(', ')
+  if (lang === 'ru' && !cachedRu) void loadCatalogRu()
+  const ru = lang === 'ru' ? cachedRu?.[c.id] : undefined
+  const name = ru?.name || c.name_en
+  const description = ru?.description || c.description_en || undefined
+  const instructions = (ru?.instructions && ru.instructions.length > 0 ? ru.instructions : c.instructions_en) ?? []
+  const tips = (ru?.tips && ru.tips.length > 0 ? ru.tips : c.tips_en) ?? []
+
   const searchText = [
     c.name_en,
+    ru?.name ?? '',
     eqSlug,
     formatSlug(eqSlug),
     REPDB_SLUGS_RU[eqSlug] ?? '',
@@ -214,13 +255,12 @@ function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
     .join(' ')
     .toLowerCase()
 
-  const tips = c.tips_en ?? []
   return {
     id: c.id,
     isCore: false,
-    name: c.name_en,
+    name,
     searchText,
-    description: c.description_en || undefined,
+    description,
     group: mapBodyPartToGroup(c),
     bodyPart: c.body_part,
     category: c.category || 'strength',
@@ -233,7 +273,7 @@ function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
     secondaryMuscles: sec,
     setup: eqLabel,
     focus,
-    instructions: c.instructions_en ?? [],
+    instructions,
     tip: tips[0],
     tips,
     bandLabel: eqLabel,
@@ -300,10 +340,12 @@ export function getAnyExercise(id: ExerciseId, lang: Language = 'en'): UnifiedEx
   const found = byId.get(canon)
   if (found) return repdbToUnified(found, lang)
   void loadCatalog()
+  if (lang === 'ru' && !cachedRu) void loadCatalogRu()
+  const ruFallback = lang === 'ru' ? cachedRu?.[canon] : undefined
   return {
     id: canon,
     isCore: false,
-    name: canon.replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase()),
+    name: ruFallback?.name || canon.replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase()),
     searchText: canon.toLowerCase(),
     group: 'Core',
     category: 'strength',
