@@ -1,13 +1,14 @@
 import { createContext, useContext } from 'react'
 import type { ActiveSession } from './session'
-import type { CustomPlan, Session, Settings, SyncStatus } from './types'
+import type { AuthUser, CustomPlan, Session, Settings, SyncStatus } from './types'
 
 export interface Store {
+  user: AuthUser | null
+  authLoading: boolean
   settings: Settings
   sessions: Session[]
   customPlans: CustomPlan[]
   active: ActiveSession | null
-  syncKey: string
   syncStatus: SyncStatus
   syncError: string | null
   lastSyncedAt: number | null
@@ -17,8 +18,10 @@ export interface Store {
   deleteSession: (id: string) => void
   savePlan: (p: CustomPlan) => void
   deletePlan: (id: string) => void
-  setSyncKey: (key: string) => void
-  syncNow: (overrideKey?: string) => Promise<{ ok: boolean; message: string }>
+  login: (username: string, password: string) => Promise<{ ok: boolean; message: string }>
+  register: (username: string, password: string, displayName?: string) => Promise<{ ok: boolean; message: string }>
+  logout: () => Promise<void>
+  syncNow: () => Promise<{ ok: boolean; message: string }>
   importData: (data: unknown) => { imported: number; dropped: number }
   resetAll: () => void
 }
@@ -31,14 +34,16 @@ export function useStore(): Store {
   return s
 }
 
-export const STORAGE_KEYS = {
-  settings: 'bandfit.settings.v1',
-  sessions: 'bandfit.sessions.v1',
-  plans: 'bandfit.plans.v1',
-  deletions: 'bandfit.deletions.v1',
-  active: 'bandfit.active.v1',
-  syncKey: 'bandfit.syncKey.v1',
-} as const
+export function storageKeys(userId: string | null) {
+  const prefix = userId ? `bandfit.u.${userId}` : 'bandfit'
+  return {
+    settings: `${prefix}.settings.v1`,
+    sessions: `${prefix}.sessions.v1`,
+    plans: `${prefix}.plans.v1`,
+    deletions: `${prefix}.deletions.v1`,
+    active: `${prefix}.active.v1`,
+  } as const
+}
 
 export function readJSON<T>(key: string, fallback: T): T {
   try {

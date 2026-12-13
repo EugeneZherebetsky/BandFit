@@ -1,10 +1,8 @@
-import type { CustomPlan, Session, Settings } from './types'
+import type { AuthUser, CustomPlan, Session, Settings } from './types'
 
 export interface HealthResponse {
   ok: boolean
   dbConfigured: boolean
-  secretConfigured: boolean
-  authRequired: boolean
 }
 
 export interface SyncDeletions {
@@ -20,12 +18,6 @@ export interface SyncPullResponse {
   serverTime: number
 }
 
-function headers(syncKey: string): HeadersInit {
-  const h: Record<string, string> = { 'content-type': 'application/json' }
-  if (syncKey.trim()) h.authorization = `Bearer ${syncKey.trim()}`
-  return h
-}
-
 export class ApiError extends Error {
   status: number
   constructor(status: number, message: string) {
@@ -34,8 +26,15 @@ export class ApiError extends Error {
   }
 }
 
-async function req<T>(path: string, init: RequestInit): Promise<T> {
-  const res = await fetch(path, init)
+async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const res = await fetch(path, {
+    credentials: 'same-origin',
+    ...init,
+    headers: {
+      'content-type': 'application/json',
+      ...(init.headers ?? {}),
+    },
+  })
   const contentType = res.headers.get('content-type') ?? ''
   if (!contentType.includes('application/json')) {
     throw new ApiError(res.status || 503, 'Server API is not available on this host.')
@@ -50,52 +49,55 @@ async function req<T>(path: string, init: RequestInit): Promise<T> {
 export const syncApi = {
   health: () => req<HealthResponse>('/api/health', { method: 'GET' }),
 
-  pull: (syncKey: string) =>
-    req<SyncPullResponse>('/api/sync', {
-      method: 'GET',
-      headers: headers(syncKey),
+  me: () => req<{ user: AuthUser | null }>('/api/auth/me', { method: 'GET' }),
+
+  register: (username: string, password: string, displayName?: string) =>
+    req<{ user: AuthUser }>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ username, password, displayName }),
     }),
 
-  pushAll: (
-    syncKey: string,
-    payload: { sessions: Session[]; customPlans: CustomPlan[]; settings: Settings; deletions?: SyncDeletions },
-  ) =>
+  login: (username: string, password: string) =>
+    req<{ user: AuthUser }>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+
+  logout: () => req<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+
+  pull: () => req<SyncPullResponse>('/api/sync', { method: 'GET' }),
+
+  pushAll: (payload: { sessions: Session[]; customPlans: CustomPlan[]; settings: Settings; deletions?: SyncDeletions }) =>
     req<{ ok: boolean; applied: number; serverTime: number }>('/api/sync/push', {
       method: 'POST',
-      headers: headers(syncKey),
       body: JSON.stringify(payload),
     }),
 
-  saveSession: (syncKey: string, session: Session) =>
+  saveSession: (session: Session) =>
     req<{ ok: boolean; id: string }>('/api/sessions', {
       method: 'POST',
-      headers: headers(syncKey),
       body: JSON.stringify(session),
     }),
 
-  deleteSession: (syncKey: string, id: string) =>
+  deleteSession: (id: string) =>
     req<{ ok: boolean; id: string; deletedAt?: number }>(`/api/sessions/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      headers: headers(syncKey),
     }),
 
-  savePlan: (syncKey: string, plan: CustomPlan) =>
+  savePlan: (plan: CustomPlan) =>
     req<{ ok: boolean; id: string }>('/api/plans', {
       method: 'POST',
-      headers: headers(syncKey),
       body: JSON.stringify(plan),
     }),
 
-  deletePlan: (syncKey: string, id: string) =>
+  deletePlan: (id: string) =>
     req<{ ok: boolean; id: string; deletedAt?: number }>(`/api/plans/${encodeURIComponent(id)}`, {
       method: 'DELETE',
-      headers: headers(syncKey),
     }),
 
-  saveSettings: (syncKey: string, settings: Settings) =>
+  saveSettings: (settings: Settings) =>
     req<{ ok: boolean }>('/api/settings', {
       method: 'PUT',
-      headers: headers(syncKey),
       body: JSON.stringify(settings),
     }),
 }

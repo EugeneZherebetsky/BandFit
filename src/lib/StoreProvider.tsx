@@ -2,23 +2,15 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { cleanPlans, cleanSessions, cleanSettings, parseBackup } from './backup'
 import { todayISO } from './progress'
-import { STORAGE_KEYS, StoreContext, readJSON } from './store'
+import { StoreContext, readJSON, storageKeys } from './store'
 import type { Store } from './store'
 import type { ActiveSession } from './session'
 import { ApiError, syncApi } from './sync'
 import type { SyncDeletions } from './sync'
 import { DEFAULT_SETTINGS } from './types'
-import type { CustomPlan, Session, Settings, SyncStatus } from './types'
+import type { AuthUser, CustomPlan, Session, Settings, SyncStatus } from './types'
 
 const EMPTY_DELETIONS: SyncDeletions = { sessions: {}, plans: {} }
-
-function readString(key: string): string {
-  try {
-    return localStorage.getItem(key) ?? ''
-  } catch {
-    return ''
-  }
-}
 
 function cleanDeletions(v: unknown): SyncDeletions {
   const out: SyncDeletions = { sessions: {}, plans: {} }
@@ -37,43 +29,71 @@ function cleanDeletions(v: unknown): SyncDeletions {
   return out
 }
 
+function loadNamespace(userId: string | null) {
+  const keys = storageKeys(userId)
+  return {
+    settings: cleanSettings(readJSON<unknown>(keys.settings, {})),
+    sessions: cleanSessions(readJSON<unknown>(keys.sessions, [])).sessions,
+    customPlans: cleanPlans(readJSON<unknown>(keys.plans, [])),
+    deletions: cleanDeletions(readJSON<unknown>(keys.deletions, EMPTY_DELETIONS)),
+    active: readJSON<ActiveSession | null>(keys.active, null),
+  }
+}
+
 export function StoreProvider({ children }: { children: ReactNode }) {
-  const [settings, setSettings] = useState<Settings>(() => cleanSettings(readJSON<unknown>(STORAGE_KEYS.settings, {})))
-  const [sessions, setSessions] = useState<Session[]>(() => cleanSessions(readJSON<unknown>(STORAGE_KEYS.sessions, [])).sessions)
-  const [customPlans, setCustomPlans] = useState<CustomPlan[]>(() => cleanPlans(readJSON<unknown>(STORAGE_KEYS.plans, [])))
-  const [deletions, setDeletions] = useState<SyncDeletions>(() => cleanDeletions(readJSON<unknown>(STORAGE_KEYS.deletions, EMPTY_DELETIONS)))
-  const [active, setActiveState] = useState<ActiveSession | null>(() =>
-    readJSON<ActiveSession | null>(STORAGE_KEYS.active, null),
-  )
-  const [syncKey, setSyncKeyState] = useState<string>(() => readString(STORAGE_KEYS.syncKey))
+  const [user, setUser] = useState<AuthUser | null>(null)
+  const [authLoading, setAuthLoading] = useState(true)
+
+  const initialGuest = useMemo(() => loadNamespace(null), [])
+  const [settings, setSettings] = useState<Settings>(initialGuest.settings)
+  const [sessions, setSessions] = useState<Session[]>(initialGuest.sessions)
+  const [customPlans, setCustomPlans] = useState<CustomPlan[]>(initialGuest.customPlans)
+  const [deletions, setDeletions] = useState<SyncDeletions>(initialGuest.deletions)
+  const [active, setActiveState] = useState<ActiveSession | null>(initialGuest.active)
+
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null)
 
-  const stateRef = useRef({ settings, sessions, customPlans, deletions, syncKey })
+  const stateRef = useRef({ user, settings, sessions, customPlans, deletions })
   useEffect(() => {
-    stateRef.current = { settings, sessions, customPlans, deletions, syncKey }
-  }, [settings, sessions, customPlans, deletions, syncKey])
+    stateRef.current = { user, settings, sessions, customPlans, deletions }
+  }, [user, settings, sessions, customPlans, deletions])
 
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.settings, JSON.stringify(settings)), [settings])
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.sessions, JSON.stringify(sessions)), [sessions])
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.plans, JSON.stringify(customPlans)), [customPlans])
-  useEffect(() => localStorage.setItem(STORAGE_KEYS.deletions, JSON.stringify(deletions)), [deletions])
+  // Persist to the active user's own localStorage namespace (or guest namespace when signed out).
+  const userId = user?.id ?? null
   useEffect(() => {
-    if (active) localStorage.setItem(STORAGE_KEYS.active, JSON.stringify(active))
-    else localStorage.removeItem(STORAGE_KEYS.active)
-  }, [active])
+    const keys = storageKeys(userId)
+    localStorage.setItem(keys.settings, JSON.stringify(settings))
+  }, [userId, settings])
+  useEffect(() => {
+    const keys = storageKeys(userId)
+    localStorage.setItem(keys.sessions, JSON.stringify(sessions))
+  }, [userId, sessions])
+  useEffect(() => {
+    const keys = storageKeys(userId)
+    localStorage.setItem(keys.plans, JSON.stringify(customPlans))
+  }, [userId, customPlans])
+  useEffect(() => {
+    const keys = storageKeys(userId)
+    localStorage.setItem(keys.deletions, JSON.stringify(deletions))
+  }, [userId, deletions])
+  useEffect(() => {
+    const keys = storageKeys(userId)
+    if (active) localStorage.setItem(keys.active, JSON.stringify(active))
+    else localStorage.removeItem(keys.active)
+  }, [userId, active])
 
   const handleSyncError = useCallback((err: unknown) => {
     if (err instanceof ApiError) {
       if (err.status === 401) {
         setSyncStatus('unauthorized')
-        setSyncError('Wrong sync passphrase.')
+        setSyncError('Session expired. Please sign in again.')
         return
       }
       if (err.status === 503) {
         setSyncStatus('unconfigured')
-        setSyncError(err.message || 'Server DB or SYNC_SECRET not configured.')
+        setSyncError(err.message || 'Server DB not configured.')
         return
       }
       setSyncStatus('error')
@@ -84,36 +104,21 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     setSyncError(err instanceof Error ? err.message : 'Sync failed.')
   }, [])
 
-  const syncNow = useCallback(
-    async (overrideKey?: string): Promise<{ ok: boolean; message: string }> => {
-      const key = (overrideKey ?? stateRef.current.syncKey).trim()
+  const syncWithLocal = useCallback(
+    async (local: {
+      settings: Settings
+      sessions: Session[]
+      customPlans: CustomPlan[]
+      deletions: SyncDeletions
+    }): Promise<{ ok: boolean; message: string }> => {
       setSyncStatus('syncing')
       setSyncError(null)
       try {
-        const health = await syncApi.health()
-        if (!health.dbConfigured) {
-          setSyncStatus('unconfigured')
-          setSyncError('Server D1 database is not bound on this host.')
-          return { ok: false, message: 'Server database not configured.' }
-        }
-        if (health.authRequired && !health.secretConfigured) {
-          setSyncStatus('unconfigured')
-          setSyncError('SYNC_SECRET is not set on the server yet.')
-          return { ok: false, message: 'SYNC_SECRET not configured on server.' }
-        }
-        if (health.authRequired && !key) {
-          setSyncStatus('unauthorized')
-          setSyncError('Enter your sync passphrase to connect.')
-          return { ok: false, message: 'Passphrase required.' }
-        }
-
-        const remote = await syncApi.pull(key)
+        const remote = await syncApi.pull()
         const remoteSessions = cleanSessions(remote.sessions).sessions
         const remotePlans = cleanPlans(remote.customPlans)
         const remoteSettings = remote.settings ? cleanSettings(remote.settings) : null
         const remoteDel = cleanDeletions(remote.deletions)
-
-        const local = stateRef.current
 
         // Merge tombstones (latest deletedAt wins for each id)
         const mergedDelSessions: Record<string, number> = { ...remoteDel.sessions }
@@ -170,18 +175,17 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         }
         const mergedPlans = [...mergedPlansMap.values()].sort((a, b) => b.updatedAt - a.updatedAt)
 
-        // Settings: prefer remote if present, else push local
         const mergedSettings = remoteSettings ?? local.settings
         const mergedDeletions: SyncDeletions = { sessions: mergedDelSessions, plans: mergedDelPlans }
 
         setSessions(mergedSessions)
         setCustomPlans(mergedPlans)
         setDeletions(mergedDeletions)
-        if (remoteSettings) setSettings(remoteSettings)
+        setSettings(mergedSettings)
 
         const hasDelToPush = Object.keys(pushDelSessions).length > 0 || Object.keys(pushDelPlans).length > 0
         if (localOnlySessions.length > 0 || plansToPush.length > 0 || hasDelToPush || !remoteSettings) {
-          await syncApi.pushAll(key, {
+          await syncApi.pushAll({
             sessions: localOnlySessions,
             customPlans: plansToPush,
             settings: mergedSettings,
@@ -200,42 +204,111 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [handleSyncError],
   )
 
-  // Auto-sync once on startup if a syncKey is saved (or if local dev server requires no auth).
+  const syncNow = useCallback(async () => {
+    if (!stateRef.current.user) return { ok: false, message: 'Sign in to sync with the server.' }
+    return syncWithLocal(stateRef.current)
+  }, [syncWithLocal])
+
+  // Check current auth session on startup and load that user's isolated namespace + sync with D1.
   useEffect(() => {
     let cancelled = false
     ;(async () => {
       try {
-        const health = await syncApi.health()
-        if (cancelled || !health.dbConfigured) return
-        if (!health.authRequired || (health.secretConfigured && stateRef.current.syncKey.trim())) {
-          await syncNow()
+        const { user: me } = await syncApi.me()
+        if (cancelled) return
+        if (me) {
+          const ns = loadNamespace(me.id)
+          setUser(me)
+          setSettings(ns.settings)
+          setSessions(ns.sessions)
+          setCustomPlans(ns.customPlans)
+          setDeletions(ns.deletions)
+          setActiveState(ns.active)
+          await syncWithLocal(ns)
         }
       } catch {
-        // Offline or Vite-only static dev server without Worker API: stay quiet in local mode.
+        // Offline or Vite-only static dev server without Worker API: stay in local mode.
+      } finally {
+        if (!cancelled) setAuthLoading(false)
       }
     })()
     return () => {
       cancelled = true
     }
-  }, [syncNow])
+  }, [syncWithLocal])
 
-  const setSyncKey = useCallback((key: string) => {
-    const trimmed = key.trim()
-    setSyncKeyState(trimmed)
-    if (trimmed) localStorage.setItem(STORAGE_KEYS.syncKey, trimmed)
-    else {
-      localStorage.removeItem(STORAGE_KEYS.syncKey)
-      setSyncStatus('idle')
-      setSyncError(null)
+  const login = useCallback(
+    async (username: string, password: string): Promise<{ ok: boolean; message: string }> => {
+      try {
+        const { user: loggedIn } = await syncApi.login(username, password)
+        const ns = loadNamespace(loggedIn.id)
+        setUser(loggedIn)
+        setSettings(ns.settings)
+        setSessions(ns.sessions)
+        setCustomPlans(ns.customPlans)
+        setDeletions(ns.deletions)
+        setActiveState(ns.active)
+        const res = await syncWithLocal(ns)
+        return res.ok ? { ok: true, message: `Signed in as @${loggedIn.username}` } : res
+      } catch (err) {
+        return { ok: false, message: err instanceof Error ? err.message : 'Sign in failed.' }
+      }
+    },
+    [syncWithLocal],
+  )
+
+  const register = useCallback(
+    async (username: string, password: string, displayName?: string): Promise<{ ok: boolean; message: string }> => {
+      try {
+        // Capture any guest workouts/plans on this device to carry into the brand-new account.
+        const guest = stateRef.current.user === null ? loadNamespace(null) : null
+        const { user: created } = await syncApi.register(username, password, displayName)
+        const seed = guest
+          ? {
+              settings: guest.settings,
+              sessions: guest.sessions,
+              customPlans: guest.customPlans,
+              deletions: EMPTY_DELETIONS,
+              active: guest.active,
+            }
+          : loadNamespace(created.id)
+        setUser(created)
+        setSettings(seed.settings)
+        setSessions(seed.sessions)
+        setCustomPlans(seed.customPlans)
+        setDeletions(seed.deletions)
+        setActiveState(seed.active)
+        const res = await syncWithLocal(seed)
+        return res.ok ? { ok: true, message: `Welcome, ${created.displayName}!` } : res
+      } catch (err) {
+        return { ok: false, message: err instanceof Error ? err.message : 'Sign up failed.' }
+      }
+    },
+    [syncWithLocal],
+  )
+
+  const logout = useCallback(async () => {
+    try {
+      await syncApi.logout()
+    } catch {
+      // Even if offline, clear local signed-in view.
     }
+    const guest = loadNamespace(null)
+    setUser(null)
+    setSettings(guest.settings)
+    setSessions(guest.sessions)
+    setCustomPlans(guest.customPlans)
+    setDeletions(guest.deletions)
+    setActiveState(guest.active)
+    setSyncStatus('idle')
+    setSyncError(null)
+    setLastSyncedAt(null)
   }, [])
 
   const runRemote = useCallback(
-    (fn: (key: string) => Promise<unknown>) => {
-      const key = stateRef.current.syncKey.trim()
-      if (syncStatus === 'unconfigured' || syncStatus === 'unauthorized') return
-      if (!key && syncStatus !== 'synced') return
-      void fn(key)
+    (fn: () => Promise<unknown>) => {
+      if (!stateRef.current.user) return
+      void fn()
         .then(() => {
           setSyncStatus('synced')
           setLastSyncedAt(Date.now())
@@ -243,14 +316,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         })
         .catch(handleSyncError)
     },
-    [handleSyncError, syncStatus],
+    [handleSyncError],
   )
 
   const updateSettings = useCallback(
     (patch: Partial<Settings>) => {
       setSettings((s) => {
         const next = { ...s, ...patch }
-        runRemote((key) => syncApi.saveSettings(key, next))
+        runRemote(() => syncApi.saveSettings(next))
         return next
       })
     },
@@ -269,10 +342,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSettings((cur) => {
         if (cur.programStart) return cur
         const next = { ...cur, programStart: todayISO(new Date(s.startedAt)) }
-        runRemote((key) => syncApi.saveSettings(key, next))
+        runRemote(() => syncApi.saveSettings(next))
         return next
       })
-      runRemote((key) => syncApi.saveSession(key, s))
+      runRemote(() => syncApi.saveSession(s))
     },
     [runRemote],
   )
@@ -282,7 +355,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const ts = Date.now()
       setSessions((list) => list.filter((x) => x.id !== id))
       setDeletions((d) => ({ ...d, sessions: { ...d.sessions, [id]: ts } }))
-      runRemote((key) => syncApi.deleteSession(key, id))
+      runRemote(() => syncApi.deleteSession(id))
     },
     [runRemote],
   )
@@ -296,7 +369,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         delete nextPlans[p.id]
         return { ...d, plans: nextPlans }
       })
-      runRemote((key) => syncApi.savePlan(key, p))
+      runRemote(() => syncApi.savePlan(p))
     },
     [runRemote],
   )
@@ -306,7 +379,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       const ts = Date.now()
       setCustomPlans((list) => list.filter((x) => x.id !== id))
       setDeletions((d) => ({ ...d, plans: { ...d.plans, [id]: ts } }))
-      runRemote((key) => syncApi.deletePlan(key, id))
+      runRemote(() => syncApi.deletePlan(id))
     },
     [runRemote],
   )
@@ -317,8 +390,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       setSessions(backup.sessions)
       if (backup.customPlans.length > 0) setCustomPlans(backup.customPlans)
       if (backup.settings) setSettings(backup.settings)
-      runRemote((key) =>
-        syncApi.pushAll(key, {
+      runRemote(() =>
+        syncApi.pushAll({
           sessions: backup.sessions,
           customPlans: backup.customPlans.length > 0 ? backup.customPlans : stateRef.current.customPlans,
           settings: backup.settings ?? stateRef.current.settings,
@@ -339,11 +412,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const value = useMemo<Store>(
     () => ({
+      user,
+      authLoading,
       settings,
       sessions,
       customPlans,
       active,
-      syncKey,
       syncStatus,
       syncError,
       lastSyncedAt,
@@ -353,17 +427,20 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       deleteSession,
       savePlan,
       deletePlan,
-      setSyncKey,
+      login,
+      register,
+      logout,
       syncNow,
       importData,
       resetAll,
     }),
     [
+      user,
+      authLoading,
       settings,
       sessions,
       customPlans,
       active,
-      syncKey,
       syncStatus,
       syncError,
       lastSyncedAt,
@@ -372,7 +449,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       deleteSession,
       savePlan,
       deletePlan,
-      setSyncKey,
+      login,
+      register,
+      logout,
       syncNow,
       importData,
       resetAll,

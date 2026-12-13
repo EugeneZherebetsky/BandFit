@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
+import { AuthSheet } from '../components/AuthSheet'
 import { Icon } from '../components/Icon'
 import { Switch } from '../components/ui'
 import { todayISO, weekInfo } from '../lib/progress'
@@ -11,27 +12,27 @@ const SYNC_LABELS: Record<SyncStatus, { label: string; cls: string }> = {
   idle: { label: 'Local only', cls: '' },
   syncing: { label: 'Syncing…', cls: 'tag-info' },
   synced: { label: 'Synced', cls: 'tag-band' },
-  unauthorized: { label: 'Passphrase needed', cls: 'tag-warn' },
+  unauthorized: { label: 'Sign in needed', cls: 'tag-warn' },
   unconfigured: { label: 'DB not bound', cls: 'tag-warn' },
   error: { label: 'Sync error', cls: 'tag-accent' },
 }
 
 export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
   const {
+    user,
     settings,
     sessions,
     customPlans,
-    syncKey,
     syncStatus,
     syncError,
     lastSyncedAt,
     updateSettings,
-    setSyncKey,
+    logout,
     syncNow,
     importData,
     resetAll,
   } = useStore()
-  const [passInput, setPassInput] = useState(syncKey)
+  const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const info = weekInfo(settings.programStart)
   const badge = SYNC_LABELS[syncStatus]
@@ -61,12 +62,6 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
     }
   }
 
-  const connectAndSync = async () => {
-    setSyncKey(passInput)
-    const res = await syncNow(passInput)
-    onToast(res.message)
-  }
-
   return (
     <div className="page" id="page-settings">
       <header className="page-head">
@@ -78,58 +73,86 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
 
       <section className="section">
         <div className="section-head">
-          <h2>Cloud sync (D1 database)</h2>
+          <h2>Account &amp; cloud sync</h2>
           <span className={`tag ${badge.cls}`} id="sync-status-badge">
             <Icon name="cloud" /> {badge.label}
           </span>
         </div>
+
         <div className="card card-pad stack">
-          <p className="small muted">
-            Sync your workout history, custom plans, and settings to your server-side Cloudflare D1 database so they stay backed up across devices.
-          </p>
-          <div className="field">
-            <label htmlFor="sync-passphrase">Sync passphrase</label>
-            <div className="row wrap">
-              <input
-                id="sync-passphrase"
-                type="password"
-                className="input grow"
-                placeholder="Enter your SYNC_SECRET passphrase…"
-                value={passInput}
-                onChange={(e) => setPassInput(e.target.value)}
-              />
-              <button
-                type="button"
-                className="btn btn-primary"
-                id="sync-connect"
-                disabled={syncStatus === 'syncing'}
-                onClick={() => void connectAndSync()}
-              >
-                {syncStatus === 'synced' ? 'Sync now' : 'Connect & sync'}
-              </button>
-              {syncKey && (
+          {user ? (
+            <>
+              <div className="row between wrap" style={{ gap: 12 }}>
+                <div className="row">
+                  <span className="w-badge" data-w="Custom">
+                    {user.displayName.slice(0, 1).toUpperCase()}
+                  </span>
+                  <div>
+                    <div style={{ fontWeight: 750 }} id="account-display-name">
+                      {user.displayName}
+                    </div>
+                    <div className="small muted" id="account-username">
+                      @{user.username}
+                    </div>
+                  </div>
+                </div>
+                <div className="row" style={{ gap: 8 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    id="sync-now"
+                    disabled={syncStatus === 'syncing'}
+                    onClick={() => void syncNow().then((r) => onToast(r.message))}
+                  >
+                    Sync now
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-danger"
+                    id="auth-logout"
+                    onClick={() =>
+                      void logout().then(() => {
+                        onToast('Signed out')
+                      })
+                    }
+                  >
+                    Sign out
+                  </button>
+                </div>
+              </div>
+              {syncError && (
+                <div className="tiny" style={{ color: 'var(--danger)', fontWeight: 600 }} id="sync-error">
+                  {syncError}
+                </div>
+              )}
+              {lastSyncedAt && (
+                <div className="tiny muted">Last synced at {new Date(lastSyncedAt).toLocaleTimeString()}</div>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="small muted">
+                Sign in or create a free personal account to save your workout history and custom plans privately in the cloud, separate from other users.
+              </p>
+              <div className="row wrap">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  id="settings-sign-in"
+                  onClick={() => setAuthModal('login')}
+                >
+                  <Icon name="user" /> Sign in
+                </button>
                 <button
                   type="button"
                   className="btn btn-ghost"
-                  id="sync-disconnect"
-                  onClick={() => {
-                    setPassInput('')
-                    setSyncKey('')
-                    onToast('Cloud sync disconnected')
-                  }}
+                  id="settings-register"
+                  onClick={() => setAuthModal('register')}
                 >
-                  Disconnect
+                  Create account
                 </button>
-              )}
-            </div>
-          </div>
-          {syncError && (
-            <div className="tiny" style={{ color: 'var(--danger)', fontWeight: 600 }} id="sync-error">
-              {syncError}
-            </div>
-          )}
-          {lastSyncedAt && (
-            <div className="tiny muted">Last synced at {new Date(lastSyncedAt).toLocaleTimeString()}</div>
+              </div>
+            </>
           )}
         </div>
       </section>
@@ -246,7 +269,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
 
       <section className="section">
         <h2>Your data</h2>
-        <p className="small muted">Data is cached locally for offline use and synced to D1 when connected. Export a JSON backup anytime.</p>
+        <p className="small muted">Data is cached locally for offline use and synced privately to your account when signed in. Export a JSON backup anytime.</p>
         <div className="row wrap">
           <button type="button" className="btn btn-ghost" onClick={exportJSON} id="export-data">
             <Icon name="download" /> Export JSON
@@ -262,7 +285,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
             className="btn btn-danger"
             id="reset-data"
             onClick={() => {
-              if (window.confirm('Erase all local workouts, custom plans, and reset settings?')) {
+              if (window.confirm('Erase all local workouts, custom plans, and reset settings on this device?')) {
                 resetAll()
                 onToast('Local data cleared')
               }
@@ -272,6 +295,8 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
           </button>
         </div>
       </section>
+
+      {authModal && <AuthSheet initialMode={authModal} onClose={() => setAuthModal(null)} onSuccess={onToast} />}
     </div>
   )
 }

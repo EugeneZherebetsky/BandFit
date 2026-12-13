@@ -92,4 +92,10 @@ export const DEFAULT_SETTINGS: Settings = {
   showSafetyCheck: true,
 }
 
+export interface AuthUser {
+  id: string
+  username: string
+  displayName: string
+}
+
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'unauthorized' | 'unconfigured' | 'error'

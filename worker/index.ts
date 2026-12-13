@@ -1,11 +1,26 @@
 export interface Env {
   ASSETS: Fetcher
   DB?: D1Database
-  SYNC_SECRET?: string
+}
+
+interface UserRow {
+  id: string
+  username: string
+  display_name: string
+  password_hash: string
+  password_salt: string
+  created_at: number
+}
+
+interface PublicUser {
+  id: string
+  username: string
+  displayName: string
 }
 
 interface SessionRow {
   id: string
+  user_id: string
   workout: string
   plan_id: string | null
   plan_name: string | null
@@ -23,6 +38,7 @@ interface SessionRow {
 
 interface PlanRow {
   id: string
+  user_id: string
   name: string
   notes: string | null
   items_json: string
@@ -42,65 +58,176 @@ interface DeletionRow {
   deleted_at: number
 }
 
-let deletionsTableReady = false
+const COOKIE_NAME = 'bandfit_session'
+const SESSION_TTL_SEC = 60 * 60 * 24 * 90 // 90 days
+const PBKDF2_ITERATIONS = 100_000
 
-async function ensureDeletionsTable(db: D1Database): Promise<void> {
-  if (deletionsTableReady) return
-  await db
-    .prepare(
-      `CREATE TABLE IF NOT EXISTS deletions (
+let schemaReady = false
+
+async function ensureSchema(db: D1Database): Promise<void> {
+  if (schemaReady) return
+  await db.batch([
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        display_name TEXT NOT NULL,
+        password_hash TEXT NOT NULL,
+        password_salt TEXT NOT NULL,
+        created_at INTEGER NOT NULL
+      )`,
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS auth_sessions (
+        token_hash TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        created_at INTEGER NOT NULL,
+        expires_at INTEGER NOT NULL
+      )`,
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_auth_sessions_user ON auth_sessions(user_id)'),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS user_deletions (
+        user_id TEXT NOT NULL,
         kind TEXT NOT NULL,
         id TEXT NOT NULL,
         deleted_at INTEGER NOT NULL,
-        PRIMARY KEY (kind, id)
+        PRIMARY KEY (user_id, kind, id)
       )`,
-    )
-    .run()
-  deletionsTableReady = true
+    ),
+  ])
+  // Add user_id columns if migrating an existing single-user D1 database in place.
+  for (const sql of [
+    "ALTER TABLE sessions ADD COLUMN user_id TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE custom_plans ADD COLUMN user_id TEXT NOT NULL DEFAULT ''",
+  ]) {
+    try {
+      await db.prepare(sql).run()
+    } catch {
+      // Column already exists.
+    }
+  }
+  await db.batch([
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_sessions_user_started ON sessions(user_id, started_at DESC)'),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_custom_plans_user_updated ON custom_plans(user_id, updated_at DESC)'),
+  ])
+  schemaReady = true
 }
 
-function json(data: unknown, status = 200): Response {
-  return new Response(JSON.stringify(data), {
-    status,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-    },
+function json(data: unknown, status = 200, extraHeaders?: HeadersInit): Response {
+  const headers = new Headers({
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
   })
+  if (extraHeaders) {
+    new Headers(extraHeaders).forEach((v, k) => headers.append(k, v))
+  }
+  return new Response(JSON.stringify(data), { status, headers })
 }
 
-function isLocalDev(request: Request): boolean {
-  const host = new URL(request.url).hostname
-  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
+function toHex(buf: ArrayBuffer | Uint8Array): string {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
+  let out = ''
+  for (let i = 0; i < bytes.length; i++) out += bytes[i].toString(16).padStart(2, '0')
+  return out
 }
 
-/** Constant-time string comparison for bearer passphrase checks. */
+function fromHex(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2)
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16)
+  return out
+}
+
+function randomHex(bytes: number): string {
+  const buf = new Uint8Array(bytes)
+  crypto.getRandomValues(buf)
+  return toHex(buf)
+}
+
+async function sha256Hex(input: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input))
+  return toHex(digest)
+}
+
+async function hashPassword(password: string, saltHex: string): Promise<string> {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(password), 'PBKDF2', false, ['deriveBits'])
+  const saltBytes = fromHex(saltHex)
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: saltBytes.buffer as ArrayBuffer, iterations: PBKDF2_ITERATIONS, hash: 'SHA-256' },
+    key,
+    256,
+  )
+  return toHex(bits)
+}
+
 function safeEqual(a: string, b: string): boolean {
   const enc = new TextEncoder()
   const ba = enc.encode(a)
   const bb = enc.encode(b)
   const len = Math.max(ba.length, bb.length)
   let diff = ba.length ^ bb.length
-  for (let i = 0; i < len; i++) {
-    diff |= (ba[i] ?? 0) ^ (bb[i] ?? 0)
-  }
+  for (let i = 0; i < len; i++) diff |= (ba[i] ?? 0) ^ (bb[i] ?? 0)
   return diff === 0
 }
 
-function checkAuth(request: Request, env: Env): Response | null {
-  const secret = env.SYNC_SECRET?.trim()
-  if (!secret) {
-    // Fail closed in production when SYNC_SECRET is missing; allow unauthenticated mode only on local loopback.
-    if (isLocalDev(request)) return null
-    return json({ error: 'SYNC_SECRET is not configured on the server.' }, 503)
-  }
-  const auth = request.headers.get('authorization') ?? ''
-  if (!auth.startsWith('Bearer ')) return json({ error: 'Invalid or missing sync passphrase.' }, 401)
-  const token = auth.slice(7).trim()
-  if (token.length === 0 || !safeEqual(token, secret)) {
-    return json({ error: 'Invalid or missing sync passphrase.' }, 401)
+function readCookie(request: Request, name: string): string | null {
+  const header = request.headers.get('cookie')
+  if (!header) return null
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=')
+    if (idx === -1) continue
+    if (part.slice(0, idx).trim() === name) return decodeURIComponent(part.slice(idx + 1).trim())
   }
   return null
+}
+
+function sessionCookie(request: Request, token: string, maxAgeSec: number): string {
+  const isHttps = new URL(request.url).protocol === 'https:'
+  const parts = [
+    `${COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'HttpOnly',
+    'Path=/',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSec}`,
+  ]
+  if (isHttps) parts.push('Secure')
+  return parts.join('; ')
+}
+
+async function createAuthSession(db: D1Database, userId: string, now: number): Promise<string> {
+  const token = randomHex(32)
+  const tokenHash = await sha256Hex(token)
+  const expiresAt = now + SESSION_TTL_SEC * 1000
+  await db
+    .prepare('INSERT INTO auth_sessions (token_hash, user_id, created_at, expires_at) VALUES (?1, ?2, ?3, ?4)')
+    .bind(tokenHash, userId, now, expiresAt)
+    .run()
+  return token
+}
+
+async function getAuthenticatedUser(request: Request, db: D1Database): Promise<PublicUser | null> {
+  const token = readCookie(request, COOKIE_NAME)
+  if (!token) return null
+  const tokenHash = await sha256Hex(token)
+  const now = Date.now()
+  const row = await db
+    .prepare(
+      `SELECT u.id, u.username, u.display_name
+       FROM auth_sessions s
+       JOIN users u ON u.id = s.user_id
+       WHERE s.token_hash = ?1 AND s.expires_at > ?2`,
+    )
+    .bind(tokenHash, now)
+    .first<{ id: string; username: string; display_name: string }>()
+  if (!row) return null
+  return { id: row.id, username: row.username, displayName: row.display_name }
+}
+
+function normalizeUsername(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null
+  const u = raw.trim().toLowerCase()
+  if (!/^[a-z0-9][a-z0-9_-]{2,23}$/.test(u)) return null
+  return u
 }
 
 function rowToSession(r: SessionRow) {
@@ -151,13 +278,13 @@ function validatePlanBody(body: unknown): Record<string, unknown> | null {
   return p
 }
 
-function upsertSessionStmt(db: D1Database, s: Record<string, unknown>, now: number) {
+function upsertSessionStmt(db: D1Database, userId: string, s: Record<string, unknown>, now: number) {
   return db
     .prepare(
       `INSERT INTO sessions (
-        id, workout, plan_id, plan_name, started_at, ended_at, duration_sec,
+        id, user_id, workout, plan_id, plan_name, started_at, ended_at, duration_sec,
         week, warmup_done, cooldown_done, exercises_json, effort, notes, updated_at
-      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)
+      ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
       ON CONFLICT(id) DO UPDATE SET
         workout = excluded.workout,
         plan_id = excluded.plan_id,
@@ -171,10 +298,12 @@ function upsertSessionStmt(db: D1Database, s: Record<string, unknown>, now: numb
         exercises_json = excluded.exercises_json,
         effort = excluded.effort,
         notes = excluded.notes,
-        updated_at = excluded.updated_at`,
+        updated_at = excluded.updated_at
+      WHERE sessions.user_id = excluded.user_id`,
     )
     .bind(
       s.id,
+      userId,
       s.workout,
       typeof s.planId === 'string' ? s.planId : null,
       typeof s.planName === 'string' ? s.planName : null,
@@ -191,19 +320,21 @@ function upsertSessionStmt(db: D1Database, s: Record<string, unknown>, now: numb
     )
 }
 
-function upsertPlanStmt(db: D1Database, p: Record<string, unknown>, now: number) {
+function upsertPlanStmt(db: D1Database, userId: string, p: Record<string, unknown>, now: number) {
   return db
     .prepare(
-      `INSERT INTO custom_plans (id, name, notes, items_json, created_at, updated_at)
-      VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+      `INSERT INTO custom_plans (id, user_id, name, notes, items_json, created_at, updated_at)
+      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
       ON CONFLICT(id) DO UPDATE SET
         name = excluded.name,
         notes = excluded.notes,
         items_json = excluded.items_json,
-        updated_at = excluded.updated_at`,
+        updated_at = excluded.updated_at
+      WHERE custom_plans.user_id = excluded.user_id`,
     )
     .bind(
       p.id,
+      userId,
       (p.name as string).trim(),
       typeof p.notes === 'string' && p.notes.trim() ? p.notes.trim() : null,
       JSON.stringify(p.items),
@@ -212,62 +343,137 @@ function upsertPlanStmt(db: D1Database, p: Record<string, unknown>, now: number)
     )
 }
 
-function upsertDeletionStmt(db: D1Database, kind: 'session' | 'plan', id: string, deletedAt: number) {
+function upsertDeletionStmt(db: D1Database, userId: string, kind: 'session' | 'plan', id: string, deletedAt: number) {
   return db
     .prepare(
-      `INSERT INTO deletions (kind, id, deleted_at)
-      VALUES (?1, ?2, ?3)
-      ON CONFLICT(kind, id) DO UPDATE SET
-        deleted_at = CASE WHEN excluded.deleted_at > deletions.deleted_at THEN excluded.deleted_at ELSE deletions.deleted_at END`,
+      `INSERT INTO user_deletions (user_id, kind, id, deleted_at)
+      VALUES (?1, ?2, ?3, ?4)
+      ON CONFLICT(user_id, kind, id) DO UPDATE SET
+        deleted_at = CASE WHEN excluded.deleted_at > user_deletions.deleted_at THEN excluded.deleted_at ELSE user_deletions.deleted_at END`,
     )
-    .bind(kind, id, deletedAt)
+    .bind(userId, kind, id, deletedAt)
 }
 
-function upsertSettingsStmt(db: D1Database, settings: Record<string, unknown>, now: number) {
+function upsertSettingsStmt(db: D1Database, userId: string, settings: Record<string, unknown>, now: number) {
   return db
     .prepare(
       `INSERT INTO app_settings (key, value_json, updated_at)
-      VALUES ('settings', ?1, ?2)
+      VALUES (?1, ?2, ?3)
       ON CONFLICT(key) DO UPDATE SET
         value_json = excluded.value_json,
         updated_at = excluded.updated_at`,
     )
-    .bind(JSON.stringify(settings), now)
+    .bind(`settings:${userId}`, JSON.stringify(settings), now)
 }
 
 async function handleApi(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname
   const method = request.method
-  const secretConfigured = Boolean(env.SYNC_SECRET?.trim())
 
   if (path === '/api/health' && method === 'GET') {
-    return json({
-      ok: true,
-      dbConfigured: Boolean(env.DB),
-      secretConfigured,
-      authRequired: secretConfigured || !isLocalDev(request),
-    })
+    return json({ ok: true, dbConfigured: Boolean(env.DB) })
   }
 
   if (!env.DB) {
     return json({ error: 'Server database (D1) is not bound yet.' }, 503)
   }
 
-  const authErr = checkAuth(request, env)
-  if (authErr) return authErr
-
   const db = env.DB
-  await ensureDeletionsTable(db)
+  await ensureSchema(db)
   const now = Date.now()
 
-  // Full pull
+  // ---------------- Auth endpoints ----------------
+  if (path === '/api/auth/me' && method === 'GET') {
+    const user = await getAuthenticatedUser(request, db)
+    return json({ user })
+  }
+
+  if (path === '/api/auth/register' && method === 'POST') {
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+    const username = normalizeUsername(body?.username)
+    const password = typeof body?.password === 'string' ? body.password : ''
+    const displayName =
+      typeof body?.displayName === 'string' && body.displayName.trim() ? body.displayName.trim().slice(0, 40) : username ?? ''
+
+    if (!username) {
+      return json({ error: 'Username must be 3–24 characters (letters, numbers, _ or -).' }, 400)
+    }
+    if (password.length < 6) {
+      return json({ error: 'Password must be at least 6 characters.' }, 400)
+    }
+
+    const existing = await db.prepare('SELECT id FROM users WHERE username = ?1').bind(username).first()
+    if (existing) {
+      return json({ error: 'That username is already taken.' }, 409)
+    }
+
+    const userId = crypto.randomUUID()
+    const salt = randomHex(16)
+    const hash = await hashPassword(password, salt)
+
+    await db
+      .prepare('INSERT INTO users (id, username, display_name, password_hash, password_salt, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6)')
+      .bind(userId, username, displayName, hash, salt, now)
+      .run()
+
+    const token = await createAuthSession(db, userId, now)
+    return json(
+      { user: { id: userId, username, displayName } },
+      201,
+      { 'set-cookie': sessionCookie(request, token, SESSION_TTL_SEC) },
+    )
+  }
+
+  if (path === '/api/auth/login' && method === 'POST') {
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+    const username = normalizeUsername(body?.username)
+    const password = typeof body?.password === 'string' ? body.password : ''
+    if (!username || !password) {
+      return json({ error: 'Invalid username or password.' }, 401)
+    }
+
+    const row = await db.prepare('SELECT * FROM users WHERE username = ?1').bind(username).first<UserRow>()
+    if (!row) {
+      return json({ error: 'Invalid username or password.' }, 401)
+    }
+
+    const computed = await hashPassword(password, row.password_salt)
+    if (!safeEqual(computed, row.password_hash)) {
+      return json({ error: 'Invalid username or password.' }, 401)
+    }
+
+    const token = await createAuthSession(db, row.id, now)
+    return json(
+      { user: { id: row.id, username: row.username, displayName: row.display_name } },
+      200,
+      { 'set-cookie': sessionCookie(request, token, SESSION_TTL_SEC) },
+    )
+  }
+
+  if (path === '/api/auth/logout' && method === 'POST') {
+    const token = readCookie(request, COOKIE_NAME)
+    if (token) {
+      const tokenHash = await sha256Hex(token)
+      await db.prepare('DELETE FROM auth_sessions WHERE token_hash = ?1').bind(tokenHash).run()
+    }
+    return json({ ok: true }, 200, { 'set-cookie': sessionCookie(request, '', 0) })
+  }
+
+  // ---------------- Authenticated user-scoped data endpoints ----------------
+  const user = await getAuthenticatedUser(request, db)
+  if (!user) {
+    return json({ error: 'Sign in required.' }, 401)
+  }
+  const userId = user.id
+
+  // Full pull for this user only
   if (path === '/api/sync' && method === 'GET') {
     const [sessionsRes, plansRes, settingsRow, deletionsRes] = await Promise.all([
-      db.prepare('SELECT * FROM sessions ORDER BY started_at ASC').all<SessionRow>(),
-      db.prepare('SELECT * FROM custom_plans ORDER BY updated_at DESC').all<PlanRow>(),
-      db.prepare("SELECT * FROM app_settings WHERE key = 'settings'").first<SettingsRow>(),
-      db.prepare('SELECT kind, id, deleted_at FROM deletions').all<DeletionRow>(),
+      db.prepare('SELECT * FROM sessions WHERE user_id = ?1 ORDER BY started_at ASC').bind(userId).all<SessionRow>(),
+      db.prepare('SELECT * FROM custom_plans WHERE user_id = ?1 ORDER BY updated_at DESC').bind(userId).all<PlanRow>(),
+      db.prepare('SELECT * FROM app_settings WHERE key = ?1').bind(`settings:${userId}`).first<SettingsRow>(),
+      db.prepare('SELECT kind, id, deleted_at FROM user_deletions WHERE user_id = ?1').bind(userId).all<DeletionRow>(),
     ])
     const deletedSessions: Record<string, number> = {}
     const deletedPlans: Record<string, number> = {}
@@ -284,12 +490,15 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     })
   }
 
-  // Bulk push (initial sync / offline catch-up)
+  // Bulk push for this user only
   if (path === '/api/sync/push' && method === 'POST') {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
     if (!body || typeof body !== 'object') return json({ error: 'Invalid JSON body.' }, 400)
 
-    const existingDelRes = await db.prepare('SELECT kind, id, deleted_at FROM deletions').all<DeletionRow>()
+    const existingDelRes = await db
+      .prepare('SELECT kind, id, deleted_at FROM user_deletions WHERE user_id = ?1')
+      .bind(userId)
+      .all<DeletionRow>()
     const delSessions = new Map<string, number>()
     const delPlans = new Map<string, number>()
     for (const d of existingDelRes.results ?? []) {
@@ -299,15 +508,14 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
 
     const stmts: D1PreparedStatement[] = []
 
-    // Apply incoming tombstones first
     if (body.deletions && typeof body.deletions === 'object' && !Array.isArray(body.deletions)) {
       const del = body.deletions as Record<string, unknown>
       if (del.sessions && typeof del.sessions === 'object' && !Array.isArray(del.sessions)) {
         for (const [id, ts] of Object.entries(del.sessions as Record<string, unknown>)) {
           if (typeof ts === 'number' && Number.isFinite(ts)) {
             delSessions.set(id, Math.max(delSessions.get(id) ?? 0, ts))
-            stmts.push(upsertDeletionStmt(db, 'session', id, ts))
-            stmts.push(db.prepare('DELETE FROM sessions WHERE id = ?1').bind(id))
+            stmts.push(upsertDeletionStmt(db, userId, 'session', id, ts))
+            stmts.push(db.prepare('DELETE FROM sessions WHERE id = ?1 AND user_id = ?2').bind(id, userId))
           }
         }
       }
@@ -315,8 +523,8 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
         for (const [id, ts] of Object.entries(del.plans as Record<string, unknown>)) {
           if (typeof ts === 'number' && Number.isFinite(ts)) {
             delPlans.set(id, Math.max(delPlans.get(id) ?? 0, ts))
-            stmts.push(upsertDeletionStmt(db, 'plan', id, ts))
-            stmts.push(db.prepare('DELETE FROM custom_plans WHERE id = ?1').bind(id))
+            stmts.push(upsertDeletionStmt(db, userId, 'plan', id, ts))
+            stmts.push(db.prepare('DELETE FROM custom_plans WHERE id = ?1 AND user_id = ?2').bind(id, userId))
           }
         }
       }
@@ -328,8 +536,10 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
         if (!s) continue
         const deletedAt = delSessions.get(s.id as string)
         if (deletedAt !== undefined && deletedAt >= (s.endedAt as number)) continue
-        stmts.push(upsertSessionStmt(db, s, now))
-        if (deletedAt !== undefined) stmts.push(db.prepare("DELETE FROM deletions WHERE kind = 'session' AND id = ?1").bind(s.id))
+        stmts.push(upsertSessionStmt(db, userId, s, now))
+        if (deletedAt !== undefined) {
+          stmts.push(db.prepare("DELETE FROM user_deletions WHERE user_id = ?1 AND kind = 'session' AND id = ?2").bind(userId, s.id))
+        }
       }
     }
     if (Array.isArray(body.customPlans)) {
@@ -339,24 +549,26 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
         const updatedAt = typeof p.updatedAt === 'number' ? p.updatedAt : now
         const deletedAt = delPlans.get(p.id as string)
         if (deletedAt !== undefined && deletedAt >= updatedAt) continue
-        stmts.push(upsertPlanStmt(db, p, now))
-        if (deletedAt !== undefined) stmts.push(db.prepare("DELETE FROM deletions WHERE kind = 'plan' AND id = ?1").bind(p.id))
+        stmts.push(upsertPlanStmt(db, userId, p, now))
+        if (deletedAt !== undefined) {
+          stmts.push(db.prepare("DELETE FROM user_deletions WHERE user_id = ?1 AND kind = 'plan' AND id = ?2").bind(userId, p.id))
+        }
       }
     }
     if (body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)) {
-      stmts.push(upsertSettingsStmt(db, body.settings as Record<string, unknown>, now))
+      stmts.push(upsertSettingsStmt(db, userId, body.settings as Record<string, unknown>, now))
     }
     if (stmts.length > 0) await db.batch(stmts)
     return json({ ok: true, applied: stmts.length, serverTime: now })
   }
 
-  // Sessions CRUD
+  // Sessions CRUD (scoped to userId)
   if (path === '/api/sessions' && method === 'POST') {
     const s = validateSessionBody(await request.json().catch(() => null))
     if (!s) return json({ error: 'Invalid session payload.' }, 400)
     await db.batch([
-      upsertSessionStmt(db, s, now),
-      db.prepare("DELETE FROM deletions WHERE kind = 'session' AND id = ?1").bind(s.id),
+      upsertSessionStmt(db, userId, s, now),
+      db.prepare("DELETE FROM user_deletions WHERE user_id = ?1 AND kind = 'session' AND id = ?2").bind(userId, s.id),
     ])
     return json({ ok: true, id: s.id })
   }
@@ -365,19 +577,19 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const id = decodeURIComponent(path.slice('/api/sessions/'.length))
     if (!id) return json({ error: 'Missing session id.' }, 400)
     await db.batch([
-      db.prepare('DELETE FROM sessions WHERE id = ?1').bind(id),
-      upsertDeletionStmt(db, 'session', id, now),
+      db.prepare('DELETE FROM sessions WHERE id = ?1 AND user_id = ?2').bind(id, userId),
+      upsertDeletionStmt(db, userId, 'session', id, now),
     ])
     return json({ ok: true, id, deletedAt: now })
   }
 
-  // Custom plans CRUD
+  // Custom plans CRUD (scoped to userId)
   if (path === '/api/plans' && method === 'POST') {
     const p = validatePlanBody(await request.json().catch(() => null))
     if (!p) return json({ error: 'Invalid custom plan payload.' }, 400)
     await db.batch([
-      upsertPlanStmt(db, p, now),
-      db.prepare("DELETE FROM deletions WHERE kind = 'plan' AND id = ?1").bind(p.id),
+      upsertPlanStmt(db, userId, p, now),
+      db.prepare("DELETE FROM user_deletions WHERE user_id = ?1 AND kind = 'plan' AND id = ?2").bind(userId, p.id),
     ])
     return json({ ok: true, id: p.id })
   }
@@ -386,17 +598,17 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const id = decodeURIComponent(path.slice('/api/plans/'.length))
     if (!id) return json({ error: 'Missing plan id.' }, 400)
     await db.batch([
-      db.prepare('DELETE FROM custom_plans WHERE id = ?1').bind(id),
-      upsertDeletionStmt(db, 'plan', id, now),
+      db.prepare('DELETE FROM custom_plans WHERE id = ?1 AND user_id = ?2').bind(id, userId),
+      upsertDeletionStmt(db, userId, 'plan', id, now),
     ])
     return json({ ok: true, id, deletedAt: now })
   }
 
-  // Settings
+  // Settings (scoped to userId)
   if (path === '/api/settings' && method === 'PUT') {
     const body = await request.json().catch(() => null)
     if (!body || typeof body !== 'object' || Array.isArray(body)) return json({ error: 'Invalid settings payload.' }, 400)
-    await upsertSettingsStmt(db, body as Record<string, unknown>, now).run()
+    await upsertSettingsStmt(db, userId, body as Record<string, unknown>, now).run()
     return json({ ok: true })
   }
 
