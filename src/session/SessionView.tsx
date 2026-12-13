@@ -22,6 +22,7 @@ import { elapsedMs, nextOpenStep, toSession } from '../lib/session'
 import type { ActiveSession, Stage } from '../lib/session'
 import { useStore } from '../lib/store'
 import { fmtClock, sounds, useNow, useWakeLock } from '../lib/timer'
+import { convertWeight } from '../lib/types'
 import type { BandLevel, Language, Session, Settings, WeightUnit } from '../lib/types'
 import { RestScreen } from './RestScreen'
 import { Routine } from './Routine'
@@ -602,7 +603,10 @@ function MainStep({
                 className="btn btn-ghost"
                 id="weight-unit-toggle"
                 style={{ minHeight: 40, padding: '0 12px', fontSize: '0.85rem' }}
-                onClick={() => onField({ weightUnit: weightUnit === 'kg' ? 'lb' : 'kg' })}
+                onClick={() => {
+                  const nextUnit: WeightUnit = weightUnit === 'kg' ? 'lb' : 'kg'
+                  onField({ weight: convertWeight(set.weight ?? 10, weightUnit, nextUnit), weightUnit: nextUnit })
+                }}
               >
                 {unitLabel(weightUnit, lang)}
               </button>

@@ -1,5 +1,5 @@
 import { EXERCISES } from '../data/exercises'
-import { DEFAULT_SETTINGS } from './types'
+import { DEFAULT_SETTINGS, MAX_CUSTOM_PLANS } from './types'
 import type { BandLevel, CustomPlan, CustomPlanItem, ExerciseLog, Session, SetLog, Settings } from './types'
 
 const EXERCISE_IDS = new Set(EXERCISES.map((e) => e.id))
@@ -82,7 +82,7 @@ export function cleanPlans(list: unknown): CustomPlan[] {
     const p = toCustomPlan(item)
     if (p) byId.set(p.id, p)
   }
-  return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_CUSTOM_PLANS)
 }
 
 /** Returns a clean Session, or null when the value is not a valid saved workout. */

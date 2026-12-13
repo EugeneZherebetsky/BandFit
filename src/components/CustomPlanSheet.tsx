@@ -12,7 +12,7 @@ import {
 } from '../lib/i18n'
 import { estimateCustomMinutes } from '../lib/progress'
 import { useStore } from '../lib/store'
-import { BAND_LEVELS } from '../lib/types'
+import { BAND_LEVELS, convertWeight } from '../lib/types'
 import type { BandLevel, CustomPlan, CustomPlanItem, WeightUnit, WorkoutId } from '../lib/types'
 import { Icon } from './Icon'
 import { Sheet } from './ui'
@@ -379,7 +379,10 @@ export function CustomPlanSheet({
                           style={{ width: 82, padding: '6px 8px', fontSize: '0.85rem', borderRadius: 10 }}
                           aria-label={t('Weight unit', 'Единицы веса')}
                           value={unit}
-                          onChange={(e) => updateItem(i, { weightUnit: e.target.value as WeightUnit })}
+                          onChange={(e) => {
+                            const nextUnit = e.target.value as WeightUnit
+                            updateItem(i, { weight: convertWeight(item.weight ?? 10, unit, nextUnit), weightUnit: nextUnit })
+                          }}
                         >
                           <option value="kg">{unitLabel('kg', lang)}</option>
                           <option value="lb">{unitLabel('lb', lang)}</option>

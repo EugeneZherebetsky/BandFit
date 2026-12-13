@@ -26,6 +26,14 @@ export function formatLoad(set: Pick<SetLog, 'band' | 'weight' | 'weightUnit'>):
   return bandLabel(set.band)
 }
 
+const KG_TO_LB = 2.2046226218
+
+export function convertWeight(value: number, from: WeightUnit, to: WeightUnit): number {
+  if (from === to) return value
+  const raw = from === 'kg' ? value * KG_TO_LB : value / KG_TO_LB
+  return Math.max(0.5, Math.min(1000, Math.round(raw * 2) / 2))
+}
+
 export type WorkoutId = 'A' | 'B'
 export type SessionKind = WorkoutId | 'Custom'
 

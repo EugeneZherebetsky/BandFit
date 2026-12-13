@@ -496,16 +496,17 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
     if (!body || typeof body !== 'object') return json({ error: 'Invalid JSON body.' }, 400)
 
-    const existingDelRes = await db
-      .prepare('SELECT kind, id, deleted_at FROM user_deletions WHERE user_id = ?1')
-      .bind(userId)
-      .all<DeletionRow>()
+    const [existingDelRes, existingPlansRes] = await Promise.all([
+      db.prepare('SELECT kind, id, deleted_at FROM user_deletions WHERE user_id = ?1').bind(userId).all<DeletionRow>(),
+      db.prepare('SELECT id FROM custom_plans WHERE user_id = ?1').bind(userId).all<{ id: string }>(),
+    ])
     const delSessions = new Map<string, number>()
     const delPlans = new Map<string, number>()
     for (const d of existingDelRes.results ?? []) {
       if (d.kind === 'session') delSessions.set(d.id, d.deleted_at)
       else if (d.kind === 'plan') delPlans.set(d.id, d.deleted_at)
     }
+    const livePlanIds = new Set((existingPlansRes.results ?? []).map((r) => r.id))
 
     const stmts: D1PreparedStatement[] = []
 
@@ -524,6 +525,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
         for (const [id, ts] of Object.entries(del.plans as Record<string, unknown>)) {
           if (typeof ts === 'number' && Number.isFinite(ts)) {
             delPlans.set(id, Math.max(delPlans.get(id) ?? 0, ts))
+            livePlanIds.delete(id)
             stmts.push(upsertDeletionStmt(db, userId, 'plan', id, ts))
             stmts.push(db.prepare('DELETE FROM custom_plans WHERE id = ?1 AND user_id = ?2').bind(id, userId))
           }
@@ -547,12 +549,19 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       for (const item of body.customPlans) {
         const p = validatePlanBody(item)
         if (!p) continue
+        const planId = p.id as string
         const updatedAt = typeof p.updatedAt === 'number' ? p.updatedAt : now
-        const deletedAt = delPlans.get(p.id as string)
+        const deletedAt = delPlans.get(planId)
         if (deletedAt !== undefined && deletedAt >= updatedAt) continue
+        if (!livePlanIds.has(planId)) {
+          if (livePlanIds.size >= 10) {
+            return json({ error: 'You can save up to 10 custom plans.' }, 400)
+          }
+          livePlanIds.add(planId)
+        }
         stmts.push(upsertPlanStmt(db, userId, p, now))
         if (deletedAt !== undefined) {
-          stmts.push(db.prepare("DELETE FROM user_deletions WHERE user_id = ?1 AND kind = 'plan' AND id = ?2").bind(userId, p.id))
+          stmts.push(db.prepare("DELETE FROM user_deletions WHERE user_id = ?1 AND kind = 'plan' AND id = ?2").bind(userId, planId))
         }
       }
     }
