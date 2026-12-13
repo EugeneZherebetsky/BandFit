@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import type { FormEvent } from 'react'
+import { useI18n } from '../lib/i18n'
 import { useStore } from '../lib/store'
 import { Sheet } from './ui'
 
@@ -13,6 +14,7 @@ export function AuthSheet({
   onSuccess: (message: string) => void
 }) {
   const { login, register } = useStore()
+  const { t } = useI18n()
   const [mode, setMode] = useState<'login' | 'register'>(initialMode)
   const [username, setUsername] = useState('')
   const [displayName, setDisplayName] = useState('')
@@ -39,12 +41,12 @@ export function AuthSheet({
 
   return (
     <Sheet
-      title={mode === 'login' ? 'Sign in' : 'Create account'}
-      eyebrow="Personal BandFit account"
+      title={mode === 'login' ? t('Sign in', 'Вход') : t('Create account', 'Создать аккаунт')}
+      eyebrow={t('Personal BandFit account', 'Личный аккаунт BandFit')}
       onClose={onClose}
       id="auth-sheet"
     >
-      <div className="seg" role="group" aria-label="Authentication mode" style={{ alignSelf: 'flex-start' }}>
+      <div className="seg" role="group" aria-label={t('Authentication mode', 'Режим входа')} style={{ alignSelf: 'flex-start' }}>
         <button
           type="button"
           id="auth-mode-login"
@@ -54,7 +56,7 @@ export function AuthSheet({
             setError(null)
           }}
         >
-          Sign in
+          {t('Sign in', 'Вход')}
         </button>
         <button
           type="button"
@@ -65,44 +67,47 @@ export function AuthSheet({
             setError(null)
           }}
         >
-          Create account
+          {t('Create account', 'Регистрация')}
         </button>
       </div>
 
       <p className="small muted">
         {mode === 'login'
-          ? 'Sign in to load your private workout history, custom plans, and settings.'
-          : 'Create your own account to keep your custom plans and workout history private and synced across devices.'}
+          ? t('Sign in to load your private workout history, custom plans, and settings.', 'Войдите, чтобы загрузить свою историю тренировок, личные планы и настройки.')
+          : t(
+              'Create your own account to keep your custom plans and workout history private and synced across devices.',
+              'Создайте аккаунт, чтобы ваши планы и история тренировок хранились приватно и синхронизировались между устройствами.',
+            )}
       </p>
 
       <form className="stack" onSubmit={(e) => void submit(e)}>
         <div className="field">
-          <label htmlFor="auth-username">Username</label>
+          <label htmlFor="auth-username">{t('Username', 'Логин')}</label>
           <input
             id="auth-username"
             type="text"
             className="input"
             autoComplete="username"
             autoCapitalize="none"
-            placeholder="e.g. eugene"
+            placeholder={t('e.g. eugene', 'например, eugene')}
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             required
           />
           {mode === 'register' && (
-            <span className="tiny muted">3–24 characters: letters, numbers, `_` or `-`</span>
+            <span className="tiny muted">{t('3–24 characters: letters, numbers, `_` or `-`', '3–24 символа: латинские буквы, цифры, `_` или `-`')}</span>
           )}
         </div>
 
         {mode === 'register' && (
           <div className="field">
-            <label htmlFor="auth-display-name">Display name (optional)</label>
+            <label htmlFor="auth-display-name">{t('Display name (optional)', 'Имя (необязательно)')}</label>
             <input
               id="auth-display-name"
               type="text"
               className="input"
               autoComplete="name"
-              placeholder="e.g. Eugene"
+              placeholder={t('e.g. Eugene', 'например, Евгений')}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
             />
@@ -110,13 +115,13 @@ export function AuthSheet({
         )}
 
         <div className="field">
-          <label htmlFor="auth-password">Password</label>
+          <label htmlFor="auth-password">{t('Password', 'Пароль')}</label>
           <input
             id="auth-password"
             type="password"
             className="input"
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            placeholder={mode === 'register' ? 'At least 6 characters' : 'Enter password'}
+            placeholder={mode === 'register' ? t('At least 6 characters', 'Минимум 6 символов') : t('Enter password', 'Введите пароль')}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
@@ -130,7 +135,7 @@ export function AuthSheet({
         )}
 
         <button type="submit" className="btn btn-primary btn-lg btn-block" id="auth-submit" disabled={busy}>
-          {busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create account'}
+          {busy ? t('Please wait…', 'Подождите…') : mode === 'login' ? t('Sign in', 'Войти') : t('Create account', 'Создать аккаунт')}
         </button>
       </form>
     </Sheet>

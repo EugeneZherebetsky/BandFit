@@ -3,6 +3,7 @@ import { COOL_DOWN, WARM_UP } from './data/program'
 import { Icon } from './components/Icon'
 import type { IconName } from './components/Icon'
 import { StoreProvider } from './lib/StoreProvider'
+import { useI18n } from './lib/i18n'
 import { createCustomSession, createSession } from './lib/session'
 import { useStore } from './lib/store'
 import { unlockAudio } from './lib/timer'
@@ -16,19 +17,47 @@ import { SettingsView } from './views/SettingsView'
 
 type Tab = 'home' | 'library' | 'history' | 'guide' | 'settings'
 
-const NAV: { id: Tab; label: string; icon: IconName }[] = [
-  { id: 'home', label: 'Train', icon: 'home' },
-  { id: 'library', label: 'Exercises', icon: 'library' },
-  { id: 'history', label: 'History', icon: 'calendar' },
-  { id: 'guide', label: 'Guide', icon: 'book' },
-  { id: 'settings', label: 'Settings', icon: 'settings' },
+const NAV: { id: Tab; en: string; ru: string; icon: IconName }[] = [
+  { id: 'home', en: 'Train', ru: 'Тренировка', icon: 'home' },
+  { id: 'library', en: 'Exercises', ru: 'Упражнения', icon: 'library' },
+  { id: 'history', en: 'History', ru: 'История', icon: 'calendar' },
+  { id: 'guide', en: 'Guide', ru: 'Гид', icon: 'book' },
+  { id: 'settings', en: 'Settings', ru: 'Настройки', icon: 'settings' },
 ]
 
+function resolveTheme(pref: 'light' | 'dark' | 'system'): 'light' | 'dark' {
+  if (pref === 'light' || pref === 'dark') return pref
+  return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
+}
+
 function AppShell() {
-  const { authLoading, settings, sessions, active, setActive } = useStore()
+  const { authLoading, settings, sessions, active, setActive, updateSettings } = useStore()
+  const { lang, t } = useI18n()
   const [tab, setTab] = useState<Tab>('home')
   const [sessionOpen, setSessionOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
+  const [effectiveTheme, setEffectiveTheme] = useState<'light' | 'dark'>(() => resolveTheme(settings.theme))
+
+  // Sync theme attribute, meta theme-color, and html lang attribute
+  useEffect(() => {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const next = resolveTheme(settings.theme)
+      setEffectiveTheme(next)
+      document.documentElement.dataset.theme = next
+      const meta = document.querySelector('meta[name="theme-color"]')
+      if (meta) meta.setAttribute('content', next === 'dark' ? '#12161e' : '#f2f4f8')
+    }
+    apply()
+    if (settings.theme !== 'system') return
+    mq.addEventListener('change', apply)
+    return () => mq.removeEventListener('change', apply)
+  }, [settings.theme])
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+    document.title = lang === 'ru' ? 'BandFit — Тренировки с резиновой лентой' : 'BandFit — Full-Body Resistance Band Workout'
+  }, [lang])
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -40,11 +69,23 @@ function AppShell() {
     return () => window.clearTimeout(id)
   }, [toast])
 
+  const toggleLanguage = () => updateSettings({ lang: lang === 'en' ? 'ru' : 'en' })
+  const toggleTheme = () => updateSettings({ theme: effectiveTheme === 'dark' ? 'light' : 'dark' })
+
   const startWorkout = (w: WorkoutId) => {
     unlockAudio()
     if (active && active.workout !== w) {
-      const label = active.planName ?? `Workout ${active.workout}`
-      if (!window.confirm(`You already have ${label} in progress. Replace it with Workout ${w}?`)) return
+      const label = active.planName ?? t(`Workout ${active.workout}`, `Тренировка ${active.workout}`)
+      if (
+        !window.confirm(
+          t(
+            `You already have ${label} in progress. Replace it with Workout ${w}?`,
+            `У вас уже идёт «${label}». Заменить её на тренировку ${w}?`,
+          ),
+        )
+      ) {
+        return
+      }
     }
     if (!active || active.workout !== w) {
       setActive(createSession(w, sessions, settings, WARM_UP.length, COOL_DOWN.length))
@@ -55,8 +96,17 @@ function AppShell() {
   const startCustomPlan = (plan: CustomPlan) => {
     unlockAudio()
     if (active && active.planId !== plan.id) {
-      const label = active.planName ?? `Workout ${active.workout}`
-      if (!window.confirm(`You already have ${label} in progress. Replace it with ${plan.name}?`)) return
+      const label = active.planName ?? t(`Workout ${active.workout}`, `Тренировка ${active.workout}`)
+      if (
+        !window.confirm(
+          t(
+            `You already have ${label} in progress. Replace it with ${plan.name}?`,
+            `У вас уже идёт «${label}». Заменить её на «${plan.name}»?`,
+          ),
+        )
+      ) {
+        return
+      }
     }
     if (!active || active.planId !== plan.id) {
       setActive(createCustomSession(plan, sessions, settings, WARM_UP.length, COOL_DOWN.length))
@@ -66,7 +116,7 @@ function AppShell() {
 
   return (
     <div className="app">
-      <nav className="nav" aria-label="Main navigation">
+      <nav className="nav" aria-label={t('Main navigation', 'Основная навигация')}>
         <div className="nav-brand">
           <span className="logo">
             <Icon name="band" />
@@ -83,15 +133,60 @@ function AppShell() {
             onClick={() => setTab(item.id)}
           >
             <Icon name={item.icon} />
-            <span>{item.label}</span>
+            <span>{lang === 'ru' ? item.ru : item.en}</span>
           </button>
         ))}
+
+        <div className="nav-tools">
+          <button
+            type="button"
+            className="tool-pill"
+            id="quick-lang"
+            onClick={toggleLanguage}
+            title={t('Switch language', 'Сменить язык')}
+            aria-label={t('Switch language', 'Сменить язык')}
+          >
+            {lang === 'en' ? 'RU' : 'EN'}
+          </button>
+          <button
+            type="button"
+            className="tool-pill"
+            id="quick-theme"
+            onClick={toggleTheme}
+            title={effectiveTheme === 'dark' ? t('Switch to light theme', 'Светлая тема') : t('Switch to dark theme', 'Тёмная тема')}
+            aria-label={effectiveTheme === 'dark' ? t('Switch to light theme', 'Светлая тема') : t('Switch to dark theme', 'Тёмная тема')}
+          >
+            <Icon name={effectiveTheme === 'dark' ? 'sun' : 'moon'} />
+            <span>{effectiveTheme === 'dark' ? t('Light', 'Светлая') : t('Dark', 'Тёмная')}</span>
+          </button>
+        </div>
       </nav>
 
       <main className="main">
+        <div className="mobile-tools">
+          <button
+            type="button"
+            className="tool-pill"
+            id="mobile-lang"
+            onClick={toggleLanguage}
+            aria-label={t('Switch language', 'Сменить язык')}
+          >
+            {lang === 'en' ? 'RU' : 'EN'}
+          </button>
+          <button
+            type="button"
+            className="tool-pill"
+            id="mobile-theme"
+            onClick={toggleTheme}
+            aria-label={effectiveTheme === 'dark' ? t('Switch to light theme', 'Светлая тема') : t('Switch to dark theme', 'Тёмная тема')}
+          >
+            <Icon name={effectiveTheme === 'dark' ? 'sun' : 'moon'} />
+          </button>
+        </div>
+
         {authLoading ? (
           <div className="page" style={{ paddingTop: 40, textAlign: 'center' }} id="auth-loading">
-            <p className="muted">Loading your account…</p>
+            <p className="muted">{t('Loading your account…', 'Загружаем аккаунт…')}</p>
           </div>
         ) : (
           <>

@@ -1,5 +1,5 @@
 import { EXERCISES } from '../data/exercises'
-import { DEFAULT_SETTINGS } from './types'
+import { DEFAULT_SETTINGS, MAX_CUSTOM_PLANS } from './types'
 import type { BandLevel, CustomPlan, CustomPlanItem, ExerciseLog, Session, SetLog, Settings } from './types'
 
 const EXERCISE_IDS = new Set(EXERCISES.map((e) => e.id))
@@ -82,7 +82,7 @@ export function cleanPlans(list: unknown): CustomPlan[] {
     const p = toCustomPlan(item)
     if (p) byId.set(p.id, p)
   }
-  return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+  return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, MAX_CUSTOM_PLANS)
 }
 
 /** Returns a clean Session, or null when the value is not a valid saved workout. */
@@ -134,6 +134,8 @@ export function cleanSettings(v: unknown): Settings {
   }
   if (isInt(v.restOffset, -600, 600)) out.restOffset = v.restOffset
   if (v.weightUnit === 'kg' || v.weightUnit === 'lb') out.weightUnit = v.weightUnit
+  if (v.lang === 'en' || v.lang === 'ru') out.lang = v.lang
+  if (v.theme === 'light' || v.theme === 'dark' || v.theme === 'system') out.theme = v.theme
   if (isObj(v.swaps)) {
     for (const [key, id] of Object.entries(v.swaps)) if (EXERCISE_IDS.has(id as number)) out.swaps[key] = id as number
   }

@@ -3,19 +3,20 @@ import type { ChangeEvent } from 'react'
 import { AuthSheet } from '../components/AuthSheet'
 import { Icon } from '../components/Icon'
 import { Switch } from '../components/ui'
+import { localizePhase, unitLabel, useI18n } from '../lib/i18n'
 import { todayISO, weekInfo } from '../lib/progress'
 import { useStore } from '../lib/store'
 import { syncApi } from '../lib/sync'
 import { sounds, unlockAudio } from '../lib/timer'
-import type { SyncStatus } from '../lib/types'
+import type { Language, SyncStatus, Theme } from '../lib/types'
 
-const SYNC_LABELS: Record<SyncStatus, { label: string; cls: string }> = {
-  idle: { label: 'Local only', cls: '' },
-  syncing: { label: 'Syncing…', cls: 'tag-info' },
-  synced: { label: 'Synced', cls: 'tag-band' },
-  unauthorized: { label: 'Sign in needed', cls: 'tag-warn' },
-  unconfigured: { label: 'DB not bound', cls: 'tag-warn' },
-  error: { label: 'Sync error', cls: 'tag-accent' },
+const SYNC_LABELS: Record<SyncStatus, { en: string; ru: string; cls: string }> = {
+  idle: { en: 'Local only', ru: 'Локально', cls: '' },
+  syncing: { en: 'Syncing…', ru: 'Синхронизация…', cls: 'tag-info' },
+  synced: { en: 'Synced', ru: 'Синхронизировано', cls: 'tag-band' },
+  unauthorized: { en: 'Sign in needed', ru: 'Нужен вход', cls: 'tag-warn' },
+  unconfigured: { en: 'DB not bound', ru: 'БД не подключена', cls: 'tag-warn' },
+  error: { en: 'Sync error', ru: 'Ошибка синхр.', cls: 'tag-accent' },
 }
 
 export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
@@ -33,6 +34,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
     importData,
     resetAll,
   } = useStore()
+  const { lang, t } = useI18n()
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null)
   const [legacy, setLegacy] = useState<{
     available: boolean
@@ -45,6 +47,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
   const [claiming, setClaiming] = useState(false)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const info = weekInfo(settings.programStart)
+  const phase = localizePhase(info.phase, lang)
   const badge = SYNC_LABELS[syncStatus]
 
   useEffect(() => {
@@ -70,9 +73,14 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
       setLegacy(null)
       setLegacyPass('')
       await syncNow()
-      onToast(`Claimed ${res.claimedSessions} sessions & ${res.claimedPlans} plans into your account`)
+      onToast(
+        t(
+          `Claimed ${res.claimedSessions} sessions & ${res.claimedPlans} plans into your account`,
+          `Перенесено в аккаунт: ${res.claimedSessions} тренировок и ${res.claimedPlans} планов`,
+        ),
+      )
     } catch (err) {
-      onToast(err instanceof Error ? err.message : 'Could not claim legacy data')
+      onToast(err instanceof Error ? err.message : t('Could not claim legacy data', 'Не удалось перенести старые данные'))
     } finally {
       setClaiming(false)
     }
@@ -87,7 +95,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
     a.download = `bandfit-backup-${todayISO()}.json`
     a.click()
     URL.revokeObjectURL(url)
-    onToast('Backup downloaded')
+    onToast(t('Backup downloaded', 'Резервная копия скачана'))
   }
 
   const onFile = async (e: ChangeEvent<HTMLInputElement>) => {
@@ -97,9 +105,19 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
     try {
       const parsed = JSON.parse(await file.text())
       const { imported, dropped } = importData(parsed)
-      onToast(dropped ? `Imported ${imported} workouts, skipped ${dropped} unreadable` : `Imported ${imported} workouts`)
+      onToast(
+        dropped
+          ? t(`Imported ${imported} workouts, skipped ${dropped} unreadable`, `Импортировано ${imported} тренировок, пропущено ${dropped}`)
+          : t(`Imported ${imported} workouts`, `Импортировано тренировок: ${imported}`),
+      )
     } catch (err) {
-      onToast(err instanceof SyntaxError ? 'This file is not valid JSON.' : err instanceof Error ? err.message : 'Could not read backup file')
+      onToast(
+        err instanceof SyntaxError
+          ? t('This file is not valid JSON.', 'Файл не является корректным JSON.')
+          : err instanceof Error
+            ? err.message
+            : t('Could not read backup file', 'Не удалось прочитать файл копии'),
+      )
     }
   }
 
@@ -107,16 +125,68 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
     <div className="page" id="page-settings">
       <header className="page-head">
         <div>
-          <span className="eyebrow">Preferences</span>
-          <h1>Settings</h1>
+          <span className="eyebrow">{t('Preferences', 'Параметры')}</span>
+          <h1>{t('Settings', 'Настройки')}</h1>
         </div>
       </header>
 
       <section className="section">
+        <h2>{t('Appearance & language', 'Оформление и язык')}</h2>
+        <div className="card list">
+          <div className="list-item between wrap">
+            <div>
+              <div style={{ fontWeight: 700 }}>{t('Language', 'Язык')}</div>
+              <div className="small muted">{t('Interface, exercises, and training guide', 'Интерфейс, упражнения и руководство')}</div>
+            </div>
+            <div className="seg" role="group" aria-label={t('Language', 'Язык')}>
+              {([
+                { id: 'en', label: 'English' },
+                { id: 'ru', label: 'Русский' },
+              ] as { id: Language; label: string }[]).map((l) => (
+                <button
+                  key={l.id}
+                  type="button"
+                  id={`setting-lang-${l.id}`}
+                  aria-pressed={lang === l.id}
+                  onClick={() => updateSettings({ lang: l.id })}
+                >
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="list-item between wrap">
+            <div>
+              <div style={{ fontWeight: 700 }}>{t('Theme', 'Тема оформления')}</div>
+              <div className="small muted">{t('Light, dark, or match your device', 'Светлая, тёмная или как на устройстве')}</div>
+            </div>
+            <div className="seg" role="group" aria-label={t('Theme', 'Тема оформления')}>
+              {([
+                { id: 'light', en: 'Light', ru: 'Светлая' },
+                { id: 'dark', en: 'Dark', ru: 'Тёмная' },
+                { id: 'system', en: 'Auto', ru: 'Авто' },
+              ] as { id: Theme; en: string; ru: string }[]).map((th) => (
+                <button
+                  key={th.id}
+                  type="button"
+                  id={`setting-theme-${th.id}`}
+                  aria-pressed={settings.theme === th.id}
+                  onClick={() => updateSettings({ theme: th.id })}
+                >
+                  {lang === 'ru' ? th.ru : th.en}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="section">
         <div className="section-head">
-          <h2>Account &amp; cloud sync</h2>
+          <h2>{t('Account & cloud sync', 'Аккаунт и облачная синхронизация')}</h2>
           <span className={`tag ${badge.cls}`} id="sync-status-badge">
-            <Icon name="cloud" /> {badge.label}
+            <Icon name="cloud" /> {lang === 'ru' ? badge.ru : badge.en}
           </span>
         </div>
 
@@ -145,7 +215,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                     disabled={syncStatus === 'syncing'}
                     onClick={() => void syncNow().then((r) => onToast(r.message))}
                   >
-                    Sync now
+                    {t('Sync now', 'Синхронизировать')}
                   </button>
                   <button
                     type="button"
@@ -153,11 +223,11 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                     id="auth-logout"
                     onClick={() =>
                       void logout().then(() => {
-                        onToast('Signed out')
+                        onToast(t('Signed out', 'Вы вышли из аккаунта'))
                       })
                     }
                   >
-                    Sign out
+                    {t('Sign out', 'Выйти')}
                   </button>
                 </div>
               </div>
@@ -167,15 +237,20 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                 </div>
               )}
               {lastSyncedAt && (
-                <div className="tiny muted">Last synced at {new Date(lastSyncedAt).toLocaleTimeString()}</div>
+                <div className="tiny muted">
+                  {t('Last synced at', 'Последняя синхронизация:')} {new Date(lastSyncedAt).toLocaleTimeString(lang === 'ru' ? 'ru-RU' : 'en-US')}
+                </div>
               )}
               {legacy && (
                 <div className="callout callout-info" style={{ flexDirection: 'column', gap: 10 }} id="legacy-claim-box">
                   <div className="row">
                     <Icon name="download" />
                     <span>
-                      <b>Previous cloud data found:</b> {legacy.sessions} sessions, {legacy.customPlans} custom plans
-                      {legacy.hasSettings ? ', and saved settings' : ''} from before multi-user accounts.
+                      <b>{t('Previous cloud data found:', 'Найдены прежние облачные данные:')}</b>{' '}
+                      {t(
+                        `${legacy.sessions} sessions, ${legacy.customPlans} custom plans${legacy.hasSettings ? ', and saved settings' : ''} from before multi-user accounts.`,
+                        `${legacy.sessions} тренировок, ${legacy.customPlans} планов${legacy.hasSettings ? ' и настройки' : ''} до перехода на аккаунты.`,
+                      )}
                     </span>
                   </div>
                   <div className="row wrap" style={{ gap: 8 }}>
@@ -184,7 +259,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                         type="password"
                         id="legacy-passphrase"
                         className="input grow"
-                        placeholder="Enter previous SYNC_SECRET passphrase…"
+                        placeholder={t('Enter previous SYNC_SECRET passphrase…', 'Введите прежний пароль SYNC_SECRET…')}
                         value={legacyPass}
                         onChange={(e) => setLegacyPass(e.target.value)}
                       />
@@ -196,7 +271,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                       disabled={claiming || (legacy.requiresPassphrase && !legacyPass.trim())}
                       onClick={() => void claimLegacy()}
                     >
-                      {claiming ? 'Claiming…' : 'Claim into my account'}
+                      {claiming ? t('Claiming…', 'Переносим…') : t('Claim into my account', 'Перенести в мой аккаунт')}
                     </button>
                   </div>
                 </div>
@@ -205,7 +280,10 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
           ) : (
             <>
               <p className="small muted">
-                Sign in or create a free personal account to save your workout history and custom plans privately in the cloud, separate from other users.
+                {t(
+                  'Sign in or create a free personal account to save your workout history and custom plans privately in the cloud, separate from other users.',
+                  'Войдите или создайте личный аккаунт, чтобы приватно хранить историю тренировок и свои планы в облаке отдельно от других пользователей.',
+                )}
               </p>
               <div className="row wrap">
                 <button
@@ -214,7 +292,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                   id="settings-sign-in"
                   onClick={() => setAuthModal('login')}
                 >
-                  <Icon name="user" /> Sign in
+                  <Icon name="user" /> {t('Sign in', 'Войти')}
                 </button>
                 <button
                   type="button"
@@ -222,7 +300,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                   id="settings-register"
                   onClick={() => setAuthModal('register')}
                 >
-                  Create account
+                  {t('Create account', 'Создать аккаунт')}
                 </button>
               </div>
             </>
@@ -231,26 +309,31 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
       </section>
 
       <section className="section">
-        <h2>Program &amp; gear</h2>
+        <h2>{t('Program & gear', 'Программа и инвентарь')}</h2>
         <div className="card list">
           <div className="list-item between">
             <div>
-              <div style={{ fontWeight: 700 }}>Door anchor</div>
-              <div className="small muted">Turn off to auto-swap Face Pull (#9 → #5) and show no-anchor tips</div>
+              <div style={{ fontWeight: 700 }}>{t('Door anchor', 'Дверной якорь')}</div>
+              <div className="small muted">
+                {t(
+                  'Turn off to auto-swap Face Pull (#9 → #5) and show no-anchor tips',
+                  'Выключите, чтобы заменить тягу к лицу (№9 → №5) и показывать варианты без якоря',
+                )}
+              </div>
             </div>
             <Switch
               id="setting-anchor"
               checked={settings.hasDoorAnchor}
               onChange={(v) => updateSettings({ hasDoorAnchor: v })}
-              label="I have a door anchor"
+              label={t('I have a door anchor', 'У меня есть дверной якорь')}
             />
           </div>
 
           <div className="list-item between wrap">
             <div>
-              <div style={{ fontWeight: 700 }}>Program start date</div>
+              <div style={{ fontWeight: 700 }}>{t('Program start date', 'Дата старта программы')}</div>
               <div className="small muted">
-                Currently Week {info.week} ({info.phase.name} phase)
+                {t(`Currently Week ${info.week} (${phase.name} phase)`, `Сейчас неделя ${info.week} (фаза «${phase.name}»)`)}
               </div>
             </div>
             <input
@@ -265,10 +348,15 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
 
           <div className="list-item between wrap">
             <div>
-              <div style={{ fontWeight: 700 }}>Default rest adjustment</div>
-              <div className="small muted">Added to every rest timer ({settings.restOffset >= 0 ? `+${settings.restOffset}` : settings.restOffset} s)</div>
+              <div style={{ fontWeight: 700 }}>{t('Default rest adjustment', 'Поправка времени отдыха')}</div>
+              <div className="small muted">
+                {t(
+                  `Added to every rest timer (${settings.restOffset >= 0 ? `+${settings.restOffset}` : settings.restOffset} s)`,
+                  `Добавляется к каждому таймеру отдыха (${settings.restOffset >= 0 ? `+${settings.restOffset}` : settings.restOffset} с)`,
+                )}
+              </div>
             </div>
-            <div className="seg" role="group" aria-label="Rest adjustment">
+            <div className="seg" role="group" aria-label={t('Rest adjustment', 'Поправка отдыха')}>
               {[-15, 0, 15, 30].map((v) => (
                 <button
                   key={v}
@@ -277,7 +365,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                   aria-pressed={settings.restOffset === v}
                   onClick={() => updateSettings({ restOffset: v })}
                 >
-                  {v === 0 ? 'Std' : v > 0 ? `+${v}s` : `${v}s`}
+                  {v === 0 ? t('Std', 'Станд.') : v > 0 ? `+${v}${t('s', 'с')}` : `${v}${t('s', 'с')}`}
                 </button>
               ))}
             </div>
@@ -285,10 +373,12 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
 
           <div className="list-item between wrap">
             <div>
-              <div style={{ fontWeight: 700 }}>Weight unit</div>
-              <div className="small muted">Default unit when logging weights instead of band resistance</div>
+              <div style={{ fontWeight: 700 }}>{t('Weight unit', 'Единицы веса')}</div>
+              <div className="small muted">
+                {t('Default unit when logging weights instead of band resistance', 'Единицы по умолчанию при записи весов вместо ленты')}
+              </div>
             </div>
-            <div className="seg" role="group" aria-label="Weight unit">
+            <div className="seg" role="group" aria-label={t('Weight unit', 'Единицы веса')}>
               {(['kg', 'lb'] as const).map((u) => (
                 <button
                   key={u}
@@ -297,7 +387,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                   aria-pressed={settings.weightUnit === u}
                   onClick={() => updateSettings({ weightUnit: u })}
                 >
-                  {u}
+                  {unitLabel(u, lang)}
                 </button>
               ))}
             </div>
@@ -306,12 +396,12 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
       </section>
 
       <section className="section">
-        <h2>Timers &amp; workout</h2>
+        <h2>{t('Timers & workout', 'Таймеры и тренировка')}</h2>
         <div className="card list">
           <div className="list-item between">
             <div>
-              <div style={{ fontWeight: 700 }}>Sound cues</div>
-              <div className="small muted">3-2-1 countdown beeps and finish chime</div>
+              <div style={{ fontWeight: 700 }}>{t('Sound cues', 'Звуковые сигналы')}</div>
+              <div className="small muted">{t('3-2-1 countdown beeps and finish chime', 'Отсчёт 3-2-1 и сигнал окончания отдыха')}</div>
             </div>
             <div className="row">
               <button
@@ -323,52 +413,57 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                 }}
                 id="test-sound"
               >
-                <Icon name="sound" /> Test
+                <Icon name="sound" /> {t('Test', 'Тест')}
               </button>
-              <Switch id="setting-sound" checked={settings.sound} onChange={(v) => updateSettings({ sound: v })} label="Sound cues" />
+              <Switch id="setting-sound" checked={settings.sound} onChange={(v) => updateSettings({ sound: v })} label={t('Sound cues', 'Звуковые сигналы')} />
             </div>
           </div>
 
           <div className="list-item between">
             <div>
-              <div style={{ fontWeight: 700 }}>Vibration</div>
-              <div className="small muted">Haptic buzz when rest ends (on supported devices)</div>
+              <div style={{ fontWeight: 700 }}>{t('Vibration', 'Вибрация')}</div>
+              <div className="small muted">{t('Haptic buzz when rest ends (on supported devices)', 'Вибросигнал по окончании отдыха (если поддерживается)')}</div>
             </div>
-            <Switch id="setting-vibe" checked={settings.vibration} onChange={(v) => updateSettings({ vibration: v })} label="Vibration" />
+            <Switch id="setting-vibe" checked={settings.vibration} onChange={(v) => updateSettings({ vibration: v })} label={t('Vibration', 'Вибрация')} />
           </div>
 
           <div className="list-item between">
             <div>
-              <div style={{ fontWeight: 700 }}>Keep screen awake</div>
-              <div className="small muted">Prevent screen lock while a session is running</div>
+              <div style={{ fontWeight: 700 }}>{t('Keep screen awake', 'Не выключать экран')}</div>
+              <div className="small muted">{t('Prevent screen lock while a session is running', 'Экран не гаснет во время тренировки')}</div>
             </div>
-            <Switch id="setting-awake" checked={settings.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} label="Keep screen awake" />
+            <Switch id="setting-awake" checked={settings.keepAwake} onChange={(v) => updateSettings({ keepAwake: v })} label={t('Keep screen awake', 'Не выключать экран')} />
           </div>
 
           <div className="list-item between">
             <div>
-              <div style={{ fontWeight: 700 }}>Pre-workout safety check</div>
-              <div className="small muted">Quick band inspection reminder before warm-up</div>
+              <div style={{ fontWeight: 700 }}>{t('Pre-workout safety check', 'Проверка безопасности')}</div>
+              <div className="small muted">{t('Quick band inspection reminder before warm-up', 'Краткая памятка перед разминкой')}</div>
             </div>
             <Switch
               id="setting-safety"
               checked={settings.showSafetyCheck}
               onChange={(v) => updateSettings({ showSafetyCheck: v })}
-              label="Pre-workout safety check"
+              label={t('Pre-workout safety check', 'Проверка безопасности')}
             />
           </div>
         </div>
       </section>
 
       <section className="section">
-        <h2>Your data</h2>
-        <p className="small muted">Data is cached locally for offline use and synced privately to your account when signed in. Export a JSON backup anytime.</p>
+        <h2>{t('Your data', 'Ваши данные')}</h2>
+        <p className="small muted">
+          {t(
+            'Data is cached locally for offline use and synced privately to your account when signed in. Export a JSON backup anytime.',
+            'Данные сохраняются локально для офлайн-работы и синхронизируются с аккаунтом при входе. Вы всегда можете скачать JSON-копию.',
+          )}
+        </p>
         <div className="row wrap">
           <button type="button" className="btn btn-ghost" onClick={exportJSON} id="export-data">
-            <Icon name="download" /> Export JSON
+            <Icon name="download" /> {t('Export JSON', 'Экспорт JSON')}
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => fileRef.current?.click()} id="import-data">
-            <Icon name="upload" /> Import JSON
+            <Icon name="upload" /> {t('Import JSON', 'Импорт JSON')}
           </button>
           <input ref={fileRef} type="file" accept="application/json" className="sr-only" onChange={onFile} />
         </div>
@@ -378,13 +473,20 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
             className="btn btn-danger"
             id="reset-data"
             onClick={() => {
-              if (window.confirm('Erase all local workouts, custom plans, and reset settings on this device?')) {
+              if (
+                window.confirm(
+                  t(
+                    'Erase all local workouts, custom plans, and reset settings on this device?',
+                    'Удалить все локальные тренировки, свои планы и сбросить настройки на этом устройстве?',
+                  ),
+                )
+              ) {
                 resetAll()
-                onToast('Local data cleared')
+                onToast(t('Local data cleared', 'Локальные данные очищены'))
               }
             }}
           >
-            <Icon name="trash" /> Clear local data
+            <Icon name="trash" /> {t('Clear local data', 'Очистить локальные данные')}
           </button>
         </div>
       </section>

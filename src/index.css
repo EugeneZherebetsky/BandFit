@@ -1888,13 +1888,200 @@ textarea.input {
   bottom: calc(var(--nav-h) + var(--safe-b) + 16px);
   translate: -50% 0;
   background: var(--ink);
-  color: #fff;
+  color: var(--surface);
   padding: 11px 18px;
   border-radius: 999px;
   font-weight: 650;
   font-size: 0.9rem;
   box-shadow: var(--shadow-3);
   animation: sheet-up 0.3s var(--ease);
+}
+
+/* ===================== Quick theme & language controls ===================== */
+.nav-tools {
+  display: none;
+}
+
+.mobile-tools {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  max-width: 760px;
+  margin: 0 auto 10px;
+}
+
+.tool-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 0.78rem;
+  font-weight: 750;
+  transition: background 0.2s, color 0.2s, border-color 0.2s;
+}
+
+.tool-pill:hover {
+  color: var(--ink);
+  background: var(--surface-2);
+}
+
+.tool-pill svg {
+  width: 15px;
+  height: 15px;
+}
+
+@media (min-width: 960px) {
+  .mobile-tools {
+    display: none;
+  }
+
+  .nav-tools {
+    display: flex;
+    gap: 8px;
+    margin-top: auto;
+    padding-top: 16px;
+    border-top: 1px solid var(--line-soft);
+  }
+
+  .nav-tools .tool-pill {
+    flex: 1;
+  }
+}
+
+/* ===================== Dark theme ===================== */
+:root[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: hsl(222 22% 9%);
+  --bg-deep: hsl(222 20% 15%);
+  --surface: hsl(222 20% 12.5%);
+  --surface-2: hsl(222 18% 16%);
+  --line: hsl(222 15% 24%);
+  --line-soft: hsl(222 16% 19%);
+
+  --ink: hsl(210 25% 94%);
+  --ink-2: hsl(215 16% 78%);
+  --ink-3: hsl(216 12% 58%);
+
+  --accent: hsl(16 90% 58%);
+  --accent-strong: hsl(15 88% 52%);
+  --accent-soft: hsl(16 55% 18%);
+  --band: hsl(88 55% 48%);
+  --band-soft: hsl(88 40% 17%);
+  --info: hsl(213 85% 62%);
+  --info-soft: hsl(213 50% 18%);
+  --warn: hsl(38 92% 54%);
+  --warn-soft: hsl(38 50% 17%);
+  --danger: hsl(356 80% 62%);
+
+  --shadow-1: 0 1px 2px hsl(0 0% 0% / 0.35), 0 1px 1px hsl(0 0% 0% / 0.25);
+  --shadow-2: 0 4px 12px hsl(0 0% 0% / 0.4), 0 10px 28px -6px hsl(0 0% 0% / 0.55);
+  --shadow-3: 0 24px 60px -12px hsl(0 0% 0% / 0.7);
+}
+
+:root[data-theme='dark'] body {
+  background:
+    radial-gradient(1000px 460px at 100% -10%, hsl(16 70% 18% / 0.32), transparent 60%),
+    radial-gradient(900px 460px at -10% 0%, hsl(213 70% 18% / 0.28), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+:root[data-theme='dark'] .card {
+  background: linear-gradient(180deg, hsl(222 20% 13.5%), hsl(222 20% 11.5%));
+}
+
+:root[data-theme='dark'] .nav {
+  background: hsl(222 22% 11% / 0.88);
+}
+
+:root[data-theme='dark'] .sheet-head,
+:root[data-theme='dark'] .session-top,
+:root[data-theme='dark'] .session-foot {
+  background: hsl(222 20% 12% / 0.9);
+}
+
+:root[data-theme='dark'] .btn-dark {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+:root[data-theme='dark'] .btn-dark:hover {
+  background: hsl(210 25% 86%);
+}
+
+:root[data-theme='dark'] .chip[aria-pressed='true'],
+:root[data-theme='dark'] .band-picker button[aria-pressed='true'],
+:root[data-theme='dark'] .effort button[aria-pressed='true'],
+:root[data-theme='dark'] .mini-timer[data-running='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+
+:root[data-theme='dark'] .logo {
+  background: var(--accent);
+  color: #fff;
+}
+
+:root[data-theme='dark'] .tag-band {
+  color: hsl(88 68% 70%);
+}
+
+:root[data-theme='dark'] .tag-info {
+  color: hsl(213 90% 76%);
+}
+
+:root[data-theme='dark'] .tag-warn {
+  color: hsl(40 95% 72%);
+}
+
+:root[data-theme='dark'] .tag-accent {
+  color: hsl(18 95% 74%);
+}
+
+:root[data-theme='dark'] .callout-accent {
+  border-color: hsl(16 50% 26%);
+}
+
+:root[data-theme='dark'] .callout-info {
+  border-color: hsl(213 45% 28%);
+}
+
+:root[data-theme='dark'] .callout-band {
+  border-color: hsl(88 38% 26%);
+}
+
+:root[data-theme='dark'] .callout-warn {
+  border-color: hsl(38 45% 26%);
+}
+
+:root[data-theme='dark'] .ex-card-img,
+:root[data-theme='dark'] .figure,
+:root[data-theme='dark'] .thumb,
+:root[data-theme='dark'] .set-figure img {
+  background: #f4f5f6;
+}
+
+:root[data-theme='dark'] .ex-card-img img,
+:root[data-theme='dark'] .figure img,
+:root[data-theme='dark'] .thumb {
+  filter: brightness(0.95) contrast(1.02);
+}
+
+:root[data-theme='dark'] .ex-num,
+:root[data-theme='dark'] .steps-list li::before {
+  background: var(--accent);
+  color: #fff;
+}
+
+:root[data-theme='dark'] .phase-bar i[data-current='true'] {
+  background: var(--ink);
 }
 
 @media (prefers-reduced-motion: reduce) {

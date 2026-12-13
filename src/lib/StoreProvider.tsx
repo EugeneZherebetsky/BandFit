@@ -178,7 +178,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
             plansToPush.push(p)
           }
         }
-        const mergedPlans = [...mergedPlansMap.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+        const mergedPlans = [...mergedPlansMap.values()].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 10)
+        const allowedPlanIds = new Set(mergedPlans.map((p) => p.id))
+        const filteredPlansToPush = plansToPush.filter((p) => allowedPlanIds.has(p.id))
 
         const mergedSettings = remoteSettings ?? local.settings
         const mergedDeletions: SyncDeletions = { sessions: mergedDelSessions, plans: mergedDelPlans }
@@ -189,10 +191,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setSettings(mergedSettings)
 
         const hasDelToPush = Object.keys(pushDelSessions).length > 0 || Object.keys(pushDelPlans).length > 0
-        if (localOnlySessions.length > 0 || plansToPush.length > 0 || hasDelToPush || !remoteSettings) {
+        if (localOnlySessions.length > 0 || filteredPlansToPush.length > 0 || hasDelToPush || !remoteSettings) {
           await syncApi.pushAll({
             sessions: localOnlySessions,
-            customPlans: plansToPush,
+            customPlans: filteredPlansToPush,
             settings: mergedSettings,
             ...(hasDelToPush ? { deletions: { sessions: pushDelSessions, plans: pushDelPlans } } : {}),
           })

@@ -26,6 +26,14 @@ export function formatLoad(set: Pick<SetLog, 'band' | 'weight' | 'weightUnit'>):
   return bandLabel(set.band)
 }
 
+const KG_TO_LB = 2.2046226218
+
+export function convertWeight(value: number, from: WeightUnit, to: WeightUnit): number {
+  if (from === to) return value
+  const raw = from === 'kg' ? value * KG_TO_LB : value / KG_TO_LB
+  return Math.max(0.5, Math.min(1000, Math.round(raw * 2) / 2))
+}
+
 export type WorkoutId = 'A' | 'B'
 export type SessionKind = WorkoutId | 'Custom'
 
@@ -87,6 +95,9 @@ export interface Session {
   notes?: string
 }
 
+export type Language = 'en' | 'ru'
+export type Theme = 'light' | 'dark' | 'system'
+
 export interface Settings {
   /** ISO date (yyyy-mm-dd) of week 1, day 1. */
   programStart: string | null
@@ -98,6 +109,10 @@ export interface Settings {
   restOffset: number
   /** Preferred unit when logging free weights. */
   weightUnit: WeightUnit
+  /** UI language. */
+  lang: Language
+  /** Color theme preference. */
+  theme: Theme
   /** slotKey (e.g. "A-2") → exercise id chosen from the swap-ins. */
   swaps: Record<string, number>
   showSafetyCheck: boolean
@@ -111,6 +126,8 @@ export const DEFAULT_SETTINGS: Settings = {
   keepAwake: true,
   restOffset: 0,
   weightUnit: 'kg',
+  lang: 'en',
+  theme: 'system',
   swaps: {},
   showSafetyCheck: true,
 }

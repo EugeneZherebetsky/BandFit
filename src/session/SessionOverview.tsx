@@ -1,9 +1,9 @@
 import { getExercise } from '../data/exercises'
-import { repsLabel, toBlocks } from '../data/program'
+import { toBlocks } from '../data/program'
 import { Icon } from '../components/Icon'
 import { Sheet } from '../components/ui'
+import { formatLoadL, localizeExercise, repsLabelL, useI18n } from '../lib/i18n'
 import type { ActiveSession } from '../lib/session'
-import { formatLoad } from '../lib/types'
 
 export function SessionOverview({
   session,
@@ -20,15 +20,21 @@ export function SessionOverview({
   onAddSet: (exIndex: number) => void
   onEnd: () => void
 }) {
+  const { lang, t } = useI18n()
   const current = session.stage === 'main' ? session.queue[session.cursor] : undefined
   return (
-    <Sheet title="Workout overview" eyebrow={session.planName ?? `Workout ${session.workout}`} onClose={onClose} id="session-overview">
+    <Sheet
+      title={t('Workout overview', 'План тренировки')}
+      eyebrow={session.planName ?? t(`Workout ${session.workout}`, `Тренировка ${session.workout}`)}
+      onClose={onClose}
+      id="session-overview"
+    >
       {toBlocks(session.slots).map((block) => (
         <div className={`card list ${block.length > 1 ? 'superset-rail' : ''}`} key={block[0].label}>
           {block.map((slot) => {
             const i = session.slots.indexOf(slot)
             const log = session.exercises[i]
-            const ex = getExercise(log.exerciseId)
+            const ex = localizeExercise(getExercise(log.exerciseId), lang)
             const isCurrent = current?.ex === i
             const doneCount = log.sets.filter((s) => s.done).length
             return (
@@ -46,10 +52,17 @@ export function SessionOverview({
                   >
                     <div style={{ fontWeight: 700 }}>{ex.name}</div>
                     <div className="small muted">
-                      {doneCount}/{log.sets.length} sets · {repsLabel(slot)} reps
+                      {doneCount}/{log.sets.length} {t('sets', 'подх.')} · {repsLabelL(slot, lang)} {t('reps', 'повт.')}
                     </div>
                   </button>
-                  <button type="button" className="btn btn-quiet btn-icon" onClick={() => onAddSet(i)} aria-label="Add a set" title="Add a set" id={`overview-add-${slot.label}`}>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-icon"
+                    onClick={() => onAddSet(i)}
+                    aria-label={t('Add a set', 'Добавить подход')}
+                    title={t('Add a set', 'Добавить подход')}
+                    id={`overview-add-${slot.label}`}
+                  >
                     <Icon name="plus" />
                   </button>
                 </div>
@@ -66,10 +79,10 @@ export function SessionOverview({
                         color: s.done ? 'hsl(88 60% 28%)' : 'var(--ink-3)',
                       }}
                       onClick={() => onToggleSet(i, j)}
-                      title={s.done ? 'Mark as not done' : 'Mark as done'}
+                      title={s.done ? t('Mark as not done', 'Снять отметку') : t('Mark as done', 'Отметить выполненным')}
                     >
                       {s.done && <Icon name="check" />}
-                      {s.reps} · {formatLoad(s)}
+                      {s.reps} · {formatLoadL(s, lang)}
                     </button>
                   ))}
                 </div>
@@ -78,9 +91,14 @@ export function SessionOverview({
           })}
         </div>
       ))}
-      <p className="tiny muted">Tap an exercise to jump to it. Tap a set to mark it done or not done. Use + for an extra set.</p>
+      <p className="tiny muted">
+        {t(
+          'Tap an exercise to jump to it. Tap a set to mark it done or not done. Use + for an extra set.',
+          'Нажмите на упражнение, чтобы перейти к нему. Нажмите на подход, чтобы отметить или снять. Кнопка + добавит подход.',
+        )}
+      </p>
       <button type="button" className="btn btn-dark btn-block" onClick={onEnd} id="overview-end">
-        Go to cool-down and finish
+        {t('Go to cool-down and finish', 'Перейти к заминке и завершению')}
       </button>
     </Sheet>
   )

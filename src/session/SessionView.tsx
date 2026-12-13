@@ -1,34 +1,48 @@
 import { useCallback, useState } from 'react'
 import { exerciseImage, getExercise } from '../data/exercises'
-import { COOL_DOWN, SAFETY, WARM_UP, repsLabel, toBlocks } from '../data/program'
+import { COOL_DOWN_RU, SAFETY_RU, WARM_UP_RU } from '../data/exercises.ru'
+import { COOL_DOWN, SAFETY, WARM_UP, toBlocks } from '../data/program'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
 import { BandPicker, Stepper, Switch } from '../components/ui'
-import { anchorNote, hitTopOfRange, lastLogFor, weekInfo } from '../lib/progress'
+import {
+  anchorNoteL,
+  bandLabelL,
+  fmtDurationL,
+  formatLoadL,
+  localizeExercise,
+  localizePhase,
+  localizeTarget,
+  repsLabelL,
+  unitLabel,
+  useI18n,
+} from '../lib/i18n'
+import { hitTopOfRange, lastLogFor, weekInfo } from '../lib/progress'
 import { elapsedMs, nextOpenStep, toSession } from '../lib/session'
 import type { ActiveSession, Stage } from '../lib/session'
 import { useStore } from '../lib/store'
-import { fmtClock, fmtDuration, sounds, useNow, useWakeLock } from '../lib/timer'
-import { bandLabel, formatLoad } from '../lib/types'
-import type { BandLevel, Session, Settings, WeightUnit } from '../lib/types'
+import { fmtClock, sounds, useNow, useWakeLock } from '../lib/timer'
+import { convertWeight } from '../lib/types'
+import type { BandLevel, Language, Session, Settings, WeightUnit } from '../lib/types'
 import { RestScreen } from './RestScreen'
 import { Routine } from './Routine'
 import { SessionOverview } from './SessionOverview'
 
-const STAGE_TITLES: Record<Stage, string> = {
-  safety: 'Before you start',
-  warmup: 'Warm-up',
-  main: '',
-  cooldown: 'Cool-down',
-  finish: 'Done',
-}
-
 export function SessionView({ onMinimize }: { onMinimize: () => void }) {
   const { active, setActive, settings, sessions, saveSession, updateSettings } = useStore()
+  const { lang, ru, t } = useI18n()
   const [overview, setOverview] = useState(false)
   const [detail, setDetail] = useState<number | null>(null)
   const now = useNow(250, !!active && active.pausedAt === null && active.stage !== 'finish')
   useWakeLock(settings.keepAwake && !!active)
+
+  const stageTitles: Record<Stage, string> = {
+    safety: t('Before you start', 'Перед стартом'),
+    warmup: t('Warm-up', 'Разминка'),
+    main: '',
+    cooldown: t('Cool-down', 'Заминка'),
+    finish: t('Done', 'Готово'),
+  }
 
   const update = useCallback(
     (fn: (s: ActiveSession) => void) =>
@@ -51,18 +65,24 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
   const progress =
     s.stage === 'finish' ? 1 : s.stage === 'cooldown' ? 0.95 : s.stage === 'main' ? 0.08 + 0.85 * (doneSetsCount / Math.max(1, totalSets)) : s.stage === 'warmup' ? 0.04 : 0
   const info = weekInfo(settings.programStart, new Date(s.startedAt))
+  const phase = localizePhase(info.phase, lang)
+  const sessionTitle = s.planName ?? t(`Workout ${s.workout}`, `Тренировка ${s.workout}`)
+
+  const warmupItems = WARM_UP.map((item, i) => (ru ? { ...item, ...WARM_UP_RU[i] } : item))
+  const cooldownItems = COOL_DOWN.map((item, i) => (ru ? { ...item, ...COOL_DOWN_RU[i] } : item))
+  const safetyRules = ru ? SAFETY_RU : SAFETY
 
   const togglePause = () =>
     update((x) => {
-      const t = Date.now()
+      const tNow = Date.now()
       if (x.pausedAt === null) {
-        x.pausedAt = t
-        if (x.rest && x.rest.pausedRemaining === null) x.rest.pausedRemaining = Math.max(0, x.rest.endsAt - t)
+        x.pausedAt = tNow
+        if (x.rest && x.rest.pausedRemaining === null) x.rest.pausedRemaining = Math.max(0, x.rest.endsAt - tNow)
       } else {
-        x.pausedMs += t - x.pausedAt
+        x.pausedMs += tNow - x.pausedAt
         x.pausedAt = null
         if (x.rest && x.rest.pausedRemaining !== null) {
-          x.rest.endsAt = t + x.rest.pausedRemaining
+          x.rest.endsAt = tNow + x.rest.pausedRemaining
           x.rest.pausedRemaining = null
         }
       }
@@ -80,13 +100,13 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
     })
 
   const finishAndSave = () => {
-    const t = Date.now()
-    saveSession(toSession(s, t))
+    const tNow = Date.now()
+    saveSession(toSession(s, tNow))
     setActive(null)
   }
 
   const discard = () => {
-    if (window.confirm('Discard this workout? Nothing will be saved.')) setActive(null)
+    if (window.confirm(t('Discard this workout? Nothing will be saved.', 'Отменить эту тренировку? Данные не сохранятся.'))) setActive(null)
   }
 
   /* ---------- Main stage helpers ---------- */
@@ -97,7 +117,6 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
       const log = x.exercises[st.ex]
       const set = log.sets[st.set]
       set.done = true
-      // Carry the band or weight choice forward to the remaining sets of this exercise.
       for (let j = st.set + 1; j < log.sets.length; j++) {
         if (!log.sets[j].done) {
           log.sets[j].band = set.band
@@ -136,7 +155,6 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
       const firstOpen = x.queue.findIndex((q) => q.ex === exIndex && !x.exercises[q.ex].sets[q.set].done)
       const first = firstOpen === -1 ? x.queue.findIndex((q) => q.ex === exIndex) : firstOpen
       if (firstOpen === -1) {
-        // Everything done here: reopen a new set so it can be repeated.
         const log = x.exercises[exIndex]
         log.sets.push({ ...log.sets[log.sets.length - 1], done: false })
         const lastIdx = x.queue.reduce((acc, q, i) => (q.ex === exIndex ? i : acc), -1)
@@ -164,30 +182,36 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
       set.done = !set.done
     })
 
-  /* ---------- Render ---------- */
   const elapsed = elapsedMs(s, now) / 1000
 
   return (
     <div className="session" id="session">
       <header className="session-top">
-        <button type="button" className="btn btn-quiet btn-icon" onClick={onMinimize} aria-label="Minimize workout" id="session-minimize" title="Back to app (workout keeps running)">
+        <button
+          type="button"
+          className="btn btn-quiet btn-icon"
+          onClick={onMinimize}
+          aria-label={t('Minimize workout', 'Свернуть тренировку')}
+          id="session-minimize"
+          title={t('Back to app (workout keeps running)', 'Назад в приложение (таймер продолжает идти)')}
+        >
           <Icon name="left" />
         </button>
         <div className="session-clock">
           <span className="eyebrow">
-            {s.planName ?? `Workout ${s.workout}`}
-            {STAGE_TITLES[s.stage] ? ` · ${STAGE_TITLES[s.stage]}` : ''}
+            {sessionTitle}
+            {stageTitles[s.stage] ? ` · ${stageTitles[s.stage]}` : ''}
           </span>
           <b className="num" id="session-elapsed">
             {fmtClock(elapsed)}
           </b>
         </div>
         {s.stage !== 'finish' && (
-          <button type="button" className="btn btn-quiet btn-icon" onClick={togglePause} aria-label={paused ? 'Resume' : 'Pause'} id="session-pause">
+          <button type="button" className="btn btn-quiet btn-icon" onClick={togglePause} aria-label={paused ? t('Resume', 'Продолжить') : t('Pause', 'Пауза')} id="session-pause">
             <Icon name={paused ? 'play' : 'pause'} />
           </button>
         )}
-        <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOverview(true)} aria-label="Workout overview" id="session-overview-btn">
+        <button type="button" className="btn btn-quiet btn-icon" onClick={() => setOverview(true)} aria-label={t('Workout overview', 'План тренировки')} id="session-overview-btn">
           <Icon name="list" />
         </button>
       </header>
@@ -199,7 +223,10 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
         <div className="callout callout-warn" style={{ borderRadius: 0, border: 0, justifyContent: 'center' }}>
           <Icon name="pause" />
           <span>
-            Paused. <button type="button" className="btn btn-quiet" style={{ minHeight: 0, padding: '0 6px', textDecoration: 'underline' }} onClick={togglePause}>Resume</button>
+            {t('Paused.', 'Пауза.')}{' '}
+            <button type="button" className="btn btn-quiet" style={{ minHeight: 0, padding: '0 6px', textDecoration: 'underline' }} onClick={togglePause}>
+              {t('Resume', 'Продолжить')}
+            </button>
           </span>
         </div>
       )}
@@ -209,11 +236,11 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
           {s.stage === 'safety' && (
             <>
               <div className="set-title">
-                <span className="eyebrow">Quick safety check</span>
-                <h1>Ready your band</h1>
+                <span className="eyebrow">{t('Quick safety check', 'Быстрая проверка')}</span>
+                <h1>{t('Ready your band', 'Проверьте ленту')}</h1>
               </div>
               <div className="card list">
-                {SAFETY.map((rule) => (
+                {safetyRules.map((rule) => (
                   <div className="list-item" key={rule.title} style={{ alignItems: 'flex-start' }}>
                     <Icon name="shield" style={{ color: 'var(--band)', flex: 'none', marginTop: 2 }} />
                     <div>
@@ -225,11 +252,21 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
               </div>
               <div className="callout callout-warn">
                 <Icon name="alert" />
-                <span>A burning feeling in the muscle is normal. Sharp or joint pain is not: stop that exercise and use a swap-in.</span>
+                <span>
+                  {t(
+                    'A burning feeling in the muscle is normal. Sharp or joint pain is not: stop that exercise and use a swap-in.',
+                    'Жжение в мышцах — нормально. Острая боль или боль в суставах — нет: остановитесь и выберите замену.',
+                  )}
+                </span>
               </div>
               <label className="row between card card-pad" htmlFor="safety-toggle">
-                <span className="small">Show this check before every workout</span>
-                <Switch id="safety-toggle" checked={settings.showSafetyCheck} onChange={(v) => updateSettings({ showSafetyCheck: v })} label="Show safety check" />
+                <span className="small">{t('Show this check before every workout', 'Показывать эту проверку перед каждой тренировкой')}</span>
+                <Switch
+                  id="safety-toggle"
+                  checked={settings.showSafetyCheck}
+                  onChange={(v) => updateSettings({ showSafetyCheck: v })}
+                  label={t('Show safety check', 'Показывать проверку безопасности')}
+                />
               </label>
             </>
           )}
@@ -237,12 +274,12 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
           {s.stage === 'warmup' && (
             <>
               <div className="set-title">
-                <span className="eyebrow">5 minutes</span>
-                <h1>Warm-up</h1>
-                <p className="muted small">Tick off each move. Timed moves have a built-in timer.</p>
+                <span className="eyebrow">{t('5 minutes', '5 минут')}</span>
+                <h1>{t('Warm-up', 'Разминка')}</h1>
+                <p className="muted small">{t('Tick off each move. Timed moves have a built-in timer.', 'Отмечайте упражнения. Для движений на время есть встроенный таймер.')}</p>
               </div>
               <Routine
-                items={WARM_UP}
+                items={warmupItems}
                 checked={s.warmup}
                 idPrefix="warmup"
                 onToggle={(i, v) => update((x) => void (x.warmup[i] = v))}
@@ -250,7 +287,8 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
               />
               {s.exercises[0] && (
                 <p className="small muted">
-                  Last move: one light set of <b>{getExercise(s.exercises[0].exerciseId).name}</b>, your first exercise.
+                  {t('Last move: one light set of', 'Последний шаг: один лёгкий подход —')}{' '}
+                  <b>{localizeExercise(getExercise(s.exercises[0].exerciseId), lang).name}</b>.
                 </p>
               )}
             </>
@@ -259,23 +297,26 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
           {s.stage === 'main' && step && (
             <MainStep
               s={s}
+              lang={lang}
               sessions={sessions}
               settings={settings}
               onOpen={setDetail}
               onField={setField}
-              phaseCue={info.phase.id === 'push' ? info.phase.cue : info.phase.id === 'recover' ? info.phase.cue : null}
+              phaseCue={info.phase.id === 'push' || info.phase.id === 'recover' ? phase.cue : null}
             />
           )}
 
           {s.stage === 'cooldown' && (
             <>
               <div className="set-title">
-                <span className="eyebrow">5 minutes</span>
-                <h1>Cool-down</h1>
-                <p className="muted small">Ease into each stretch until you feel mild tension. It should never feel painful.</p>
+                <span className="eyebrow">{t('5 minutes', '5 минут')}</span>
+                <h1>{t('Cool-down', 'Заминка')}</h1>
+                <p className="muted small">
+                  {t('Ease into each stretch until you feel mild tension. It should never feel painful.', 'Входите в растяжку плавно до лёгкого натяжения — боли быть не должно.')}
+                </p>
               </div>
               <Routine
-                items={COOL_DOWN}
+                items={cooldownItems}
                 checked={s.cooldown}
                 idPrefix="cooldown"
                 onToggle={(i, v) => update((x) => void (x.cooldown[i] = v))}
@@ -287,6 +328,7 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
           {s.stage === 'finish' && (
             <FinishSummary
               s={s}
+              lang={lang}
               now={now}
               doneSetsCount={doneSetsCount}
               totalSets={totalSets}
@@ -303,46 +345,46 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
         <div className="session-foot-inner">
           {s.stage === 'safety' && (
             <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => goStage('warmup')} id="safety-continue">
-              I’m ready <Icon name="right" />
+              {t('I’m ready', 'Я готов')} <Icon name="right" />
             </button>
           )}
           {s.stage === 'warmup' && (
             <>
               <button type="button" className="btn btn-ghost btn-lg" onClick={() => goStage('main')} id="warmup-skip">
-                Skip
+                {t('Skip', 'Пропустить')}
               </button>
               <button type="button" className="btn btn-primary btn-lg grow" onClick={() => goStage('main')} id="warmup-done">
-                Start workout <Icon name="right" />
+                {t('Start workout', 'Начать тренировку')} <Icon name="right" />
               </button>
             </>
           )}
           {s.stage === 'main' && step && (
             <>
               <button type="button" className="btn btn-ghost btn-lg" onClick={skipSet} id="set-skip">
-                Skip
+                {t('Skip', 'Пропустить')}
               </button>
               <button type="button" className="btn btn-primary btn-lg grow" onClick={completeSet} id="set-complete">
-                <Icon name="check" strokeWidth={3} /> Set done
+                <Icon name="check" strokeWidth={3} /> {t('Set done', 'Подход готов')}
               </button>
             </>
           )}
           {s.stage === 'cooldown' && (
             <>
               <button type="button" className="btn btn-ghost btn-lg" onClick={() => goStage('main')} id="cooldown-back">
-                Back
+                {t('Back', 'Назад')}
               </button>
               <button type="button" className="btn btn-primary btn-lg grow" onClick={() => goStage('finish')} id="cooldown-done">
-                Finish workout <Icon name="right" />
+                {t('Finish workout', 'Завершить')} <Icon name="right" />
               </button>
             </>
           )}
           {s.stage === 'finish' && (
             <>
               <button type="button" className="btn btn-danger btn-lg" onClick={discard} id="finish-discard">
-                Discard
+                {t('Discard', 'Отменить')}
               </button>
               <button type="button" className="btn btn-primary btn-lg grow" onClick={finishAndSave} id="finish-save">
-                Save workout
+                {t('Save workout', 'Сохранить тренировку')}
               </button>
             </>
           )}
@@ -395,6 +437,7 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
 
 function MainStep({
   s,
+  lang,
   sessions,
   settings,
   onOpen,
@@ -402,40 +445,50 @@ function MainStep({
   phaseCue,
 }: {
   s: ActiveSession
+  lang: Language
   sessions: Session[]
   settings: Settings
   onOpen: (id: number) => void
   onField: (p: { reps?: number; band?: BandLevel; weight?: number | undefined; weightUnit?: WeightUnit }) => void
   phaseCue: string | null
 }) {
+  const t = (en: string, ru: string) => (lang === 'ru' ? ru : en)
   const st = s.queue[s.cursor]
   const slot = s.slots[st.ex]
   const log = s.exercises[st.ex]
   const set = log.sets[st.set]
-  const ex = getExercise(log.exerciseId)
+  const ex = localizeExercise(getExercise(log.exerciseId), lang)
   const block = toBlocks(s.slots).find((b) => b.some((x) => x.label === slot.label)) ?? [slot]
   const last = lastLogFor(sessions, ex.id)
   const maxed = last ? hitTopOfRange(last.log, slot.repMax) : false
-  const note = anchorNote(ex.id, settings)
-  const restLabel = slot.rest ? `${Math.max(10, slot.rest + settings.restOffset)} s` : 'Straight on'
-  const unit = slot.per ? `reps / ${slot.per}` : 'reps'
+  const note = anchorNoteL(ex.id, settings, lang)
+  const restLabel = slot.rest ? `${Math.max(10, slot.rest + settings.restOffset)} ${t('s', 'с')}` : t('Straight on', 'Без паузы')
+  const unit = slot.per
+    ? lang === 'ru'
+      ? `повт. / ${slot.per === 'side' ? 'сторону' : 'ногу'}`
+      : `reps / ${slot.per}`
+    : t('reps', 'повт.')
   const usingWeight = typeof set.weight === 'number' && set.weight > 0
   const weightUnit = set.weightUnit ?? settings.weightUnit
   const weightStep = weightUnit === 'kg' ? 2.5 : 5
 
   return (
     <>
-      <button type="button" className="figure set-figure" style={{ padding: 0, cursor: 'zoom-in' }} onClick={() => onOpen(ex.id)} id="set-figure" aria-label={`How to do ${ex.name}`}>
+      <button type="button" className="figure set-figure" style={{ padding: 0, cursor: 'zoom-in' }} onClick={() => onOpen(ex.id)} id="set-figure" aria-label={ex.name}>
         <img src={exerciseImage(ex.id)} alt="" width={1200} height={982} />
-        {block.length > 1 && <span className="tag tag-accent">Superset {block.map((b) => b.label).join(' + ')}</span>}
+        {block.length > 1 && (
+          <span className="tag tag-accent">
+            {t('Superset', 'Суперсет')} {block.map((b) => b.label).join(' + ')}
+          </span>
+        )}
       </button>
 
       <div className="set-title">
         <div className="row between">
           <span className="eyebrow">
-            {slot.label} · {slot.target}
+            {slot.label} · {localizeTarget(slot.target, lang)}
           </span>
-          <div className="set-dots" aria-label={`Set ${st.set + 1} of ${log.sets.length}`}>
+          <div className="set-dots" aria-label={t(`Set ${st.set + 1} of ${log.sets.length}`, `Подход ${st.set + 1} из ${log.sets.length}`)}>
             {log.sets.map((x, j) => (
               <i key={j} data-state={j === st.set ? 'current' : x.done ? 'done' : 'todo'} />
             ))}
@@ -443,17 +496,17 @@ function MainStep({
         </div>
         <h1>{ex.name}</h1>
         <p className="muted small">
-          Set {st.set + 1} of {log.sets.length} · {ex.setup}
+          {t(`Set ${st.set + 1} of ${log.sets.length}`, `Подход ${st.set + 1} из ${log.sets.length}`)} · {ex.setup}
         </p>
       </div>
 
       <div className="target">
         <div>
-          <span className="tiny muted">Target</span>
-          <b className="num">{repsLabel(slot)}</b>
+          <span className="tiny muted">{t('Target', 'Цель')}</span>
+          <b className="num">{repsLabelL(slot, lang)}</b>
         </div>
         <div>
-          <span className="tiny muted">Rest after</span>
+          <span className="tiny muted">{t('Rest after', 'Отдых после')}</span>
           <b className="num">{restLabel}</b>
         </div>
       </div>
@@ -462,7 +515,11 @@ function MainStep({
         <div className="callout callout-band">
           <Icon name="up" />
           <span>
-            <b>Level up.</b> You hit {slot.repMax} on every set last time. Make it harder: stand wider, slow the return, or go up a band/weight.
+            <b>{t('Level up.', 'Пора усложнять.')}</b>{' '}
+            {t(
+              `You hit ${slot.repMax} on every set last time. Make it harder: stand wider, slow the return, or go up a band/weight.`,
+              `В прошлый раз вы сделали по ${slot.repMax} во всех подходах. Укоротите ленту, замедлите возврат или увеличьте ленту/вес.`,
+            )}
           </span>
         </div>
       )}
@@ -481,10 +538,10 @@ function MainStep({
 
       <div className="stack">
         <div className="row between">
-          <span className="label">Reps done</span>
+          <span className="label">{t('Reps done', 'Выполнено повторов')}</span>
           {last && (
             <span className="tiny muted">
-              Last: {last.log.sets.filter((x) => x.done).map((x) => x.reps).join(', ')} · {formatLoad(last.log.sets[0])}
+              {t('Last:', 'Прошлый раз:')} {last.log.sets.filter((x) => x.done).map((x) => x.reps).join(', ')} · {formatLoadL(last.log.sets[0], lang)}
             </span>
           )}
         </div>
@@ -493,7 +550,7 @@ function MainStep({
 
       <div className="stack">
         <div className="row between wrap" style={{ gap: 8 }}>
-          <div className="seg" role="group" aria-label="Resistance or weight">
+          <div className="seg" role="group" aria-label={t('Resistance or weight', 'Лента или вес')}>
             <button
               type="button"
               id="load-mode-band"
@@ -501,7 +558,7 @@ function MainStep({
               aria-pressed={!usingWeight}
               onClick={() => onField({ weight: undefined })}
             >
-              Band
+              {t('Band', 'Лента')}
             </button>
             <button
               type="button"
@@ -510,11 +567,11 @@ function MainStep({
               aria-pressed={usingWeight}
               onClick={() => onField({ weight: set.weight && set.weight > 0 ? set.weight : 10, weightUnit })}
             >
-              Weight
+              {t('Weight', 'Вес')}
             </button>
           </div>
           <span className="tiny muted">
-            {usingWeight ? formatLoad(set) : `${bandLabel(set.band)} · suggested ${ex.bandLabel}`}
+            {usingWeight ? formatLoadL(set, lang) : `${bandLabelL(set.band, lang)} · ${t('suggested', 'реком.')} ${ex.bandLabel}`}
           </span>
         </div>
 
@@ -523,7 +580,7 @@ function MainStep({
             <button
               type="button"
               id="weight-minus"
-              aria-label="Less weight"
+              aria-label={t('Less weight', 'Меньше вес')}
               onClick={() => onField({ weight: Math.max(0.5, Math.round(((set.weight ?? 10) - weightStep) * 10) / 10), weightUnit })}
             >
               <Icon name="minus" />
@@ -537,7 +594,7 @@ function MainStep({
                 step={0.5}
                 className="input num"
                 style={{ width: 92, textAlign: 'center', fontSize: '1.35rem', fontWeight: 800, padding: '6px 8px' }}
-                aria-label="Weight value"
+                aria-label={t('Weight value', 'Вес')}
                 value={set.weight ?? 10}
                 onChange={(e) => onField({ weight: Math.max(0.5, Number(e.target.value) || 0.5), weightUnit })}
               />
@@ -546,15 +603,18 @@ function MainStep({
                 className="btn btn-ghost"
                 id="weight-unit-toggle"
                 style={{ minHeight: 40, padding: '0 12px', fontSize: '0.85rem' }}
-                onClick={() => onField({ weightUnit: weightUnit === 'kg' ? 'lb' : 'kg' })}
+                onClick={() => {
+                  const nextUnit: WeightUnit = weightUnit === 'kg' ? 'lb' : 'kg'
+                  onField({ weight: convertWeight(set.weight ?? 10, weightUnit, nextUnit), weightUnit: nextUnit })
+                }}
               >
-                {weightUnit}
+                {unitLabel(weightUnit, lang)}
               </button>
             </div>
             <button
               type="button"
               id="weight-plus"
-              aria-label="More weight"
+              aria-label={t('More weight', 'Больше вес')}
               onClick={() => onField({ weight: Math.min(1000, Math.round(((set.weight ?? 10) + weightStep) * 10) / 10), weightUnit })}
             >
               <Icon name="plus" />
@@ -575,6 +635,7 @@ function MainStep({
 
 function FinishSummary({
   s,
+  lang,
   now,
   doneSetsCount,
   totalSets,
@@ -584,6 +645,7 @@ function FinishSummary({
   setNotes,
 }: {
   s: ActiveSession
+  lang: Language
   now: number
   doneSetsCount: number
   totalSets: number
@@ -592,49 +654,60 @@ function FinishSummary({
   notes: string
   setNotes: (v: string) => void
 }) {
+  const t = (en: string, ru: string) => (lang === 'ru' ? ru : en)
   const reps = s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0), 0)
   const levelUps = s.exercises
     .map((e, i) => ({ e, slot: s.slots[i] }))
     .filter(({ e, slot }) => hitTopOfRange(e, slot.repMax))
+  const title = s.planName ?? t(`Workout ${s.workout}`, `Тренировка ${s.workout}`)
+
   return (
     <>
       <div className="finish-hero">
         <div className="finish-badge">
           <Icon name="trophy" />
         </div>
-        <h1>{s.planName ?? `Workout ${s.workout}`} complete</h1>
+        <h1>
+          {title} — {t('complete', 'завершена')}
+        </h1>
         <p className="muted" style={{ marginTop: 6 }}>
-          Week {s.week} · {new Date(s.startedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
+          {t(`Week ${s.week}`, `Неделя ${s.week}`)} ·{' '}
+          {new Date(s.startedAt).toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-US', {
+            weekday: 'long',
+            month: 'long',
+            day: 'numeric',
+          })}
         </p>
       </div>
       <div className="stats">
         <div className="card stat">
-          <b className="num">{fmtDuration(elapsedMs(s, now) / 1000)}</b>
-          <span>Time</span>
+          <b className="num">{fmtDurationL(elapsedMs(s, now) / 1000, lang)}</b>
+          <span>{t('Time', 'Время')}</span>
         </div>
         <div className="card stat">
           <b className="num">
             {doneSetsCount}/{totalSets}
           </b>
-          <span>Sets</span>
+          <span>{t('Sets', 'Подходы')}</span>
         </div>
         <div className="card stat">
           <b className="num">{reps}</b>
-          <span>Reps</span>
+          <span>{t('Reps', 'Повторы')}</span>
         </div>
       </div>
       {levelUps.length > 0 && (
         <div className="callout callout-band">
           <Icon name="up" />
           <span>
-            <b>Ready to progress:</b> {levelUps.map(({ e }) => getExercise(e.exerciseId).name).join(', ')}. You hit the top of the range on every set. Make
-            these harder next time.
+            <b>{t('Ready to progress:', 'Можно усложнять:')}</b>{' '}
+            {levelUps.map(({ e }) => localizeExercise(getExercise(e.exerciseId), lang).name).join(', ')}.{' '}
+            {t('You hit the top of the range on every set. Make these harder next time.', 'Вы достигли верха диапазона во всех подходах — в следующий раз увеличьте нагрузку.')}
           </span>
         </div>
       )}
       <div className="stack">
-        <span className="label">How hard was it? (1 easy · 10 max)</span>
-        <div className="effort" role="group" aria-label="Effort">
+        <span className="label">{t('How hard was it? (1 easy · 10 max)', 'Насколько тяжело было? (1 легко · 10 максимум)')}</span>
+        <div className="effort" role="group" aria-label={t('Effort', 'Нагрузка')}>
           {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
             <button type="button" key={n} aria-pressed={effort === n} onClick={() => setEffort(n)} id={`effort-${n}`}>
               {n}
@@ -643,8 +716,14 @@ function FinishSummary({
         </div>
       </div>
       <div className="field">
-        <label htmlFor="finish-notes">Notes</label>
-        <textarea id="finish-notes" className="input" placeholder="How did it feel? Anything to change next time?" value={notes} onChange={(e) => setNotes(e.target.value)} />
+        <label htmlFor="finish-notes">{t('Notes', 'Заметки')}</label>
+        <textarea
+          id="finish-notes"
+          className="input"
+          placeholder={t('How did it feel? Anything to change next time?', 'Как прошло? Что поменять в следующий раз?')}
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+        />
       </div>
     </>
   )

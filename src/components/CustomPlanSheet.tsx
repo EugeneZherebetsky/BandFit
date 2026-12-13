@@ -2,16 +2,23 @@ import { useMemo, useState } from 'react'
 import { EXERCISES, MUSCLE_GROUPS, exerciseImage, getExercise } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
 import { WORKOUTS } from '../data/program'
+import {
+  bandLabelL,
+  localizeExercise,
+  localizeGroup,
+  pluralExercises,
+  unitLabel,
+  useI18n,
+} from '../lib/i18n'
 import { estimateCustomMinutes } from '../lib/progress'
 import { useStore } from '../lib/store'
-import { BAND_LEVELS } from '../lib/types'
+import { BAND_LEVELS, convertWeight } from '../lib/types'
 import type { BandLevel, CustomPlan, CustomPlanItem, WeightUnit, WorkoutId } from '../lib/types'
 import { Icon } from './Icon'
 import { Sheet } from './ui'
 
 function defaultItemFor(exerciseId: number): CustomPlanItem {
   const ex = getExercise(exerciseId)
-  // Prefer the standard program's defaults when the exercise is in Workout A or B.
   for (const w of ['A', 'B'] as WorkoutId[]) {
     const slot = WORKOUTS[w].slots.find((s) => s.exerciseId === exerciseId)
     if (slot) {
@@ -57,6 +64,7 @@ export function CustomPlanSheet({
   onSaveAndStart: (plan: CustomPlan) => void
 }) {
   const { settings } = useStore()
+  const { lang, t } = useI18n()
   const [name, setName] = useState(initial?.name ?? '')
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [items, setItems] = useState<CustomPlanItem[]>(() => initial?.items.map((x) => ({ ...x })) ?? [])
@@ -65,12 +73,18 @@ export function CustomPlanSheet({
 
   const catalog = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return EXERCISES.filter((e) => {
+    return EXERCISES.map((e) => localizeExercise(e, lang)).filter((e) => {
       if (group !== 'All' && e.group !== group) return false
       if (!q) return true
-      return e.name.toLowerCase().includes(q) || e.focus.toLowerCase().includes(q) || String(e.id) === q.replace('#', '')
+      const raw = EXERCISES.find((x) => x.id === e.id)
+      return (
+        e.name.toLowerCase().includes(q) ||
+        e.focus.toLowerCase().includes(q) ||
+        (raw && raw.name.toLowerCase().includes(q)) ||
+        String(e.id) === q.replace('#', '').replace('№', '')
+      )
     })
-  }, [group, query])
+  }, [group, query, lang])
 
   const addExercise = (exerciseId: number) => setItems((list) => [...list, defaultItemFor(exerciseId)])
 
@@ -99,7 +113,7 @@ export function CustomPlanSheet({
     const now = Date.now()
     return {
       id: initial?.id ?? crypto.randomUUID(),
-      name: name.trim() || 'Custom Workout',
+      name: name.trim() || t('Custom Workout', 'Своя тренировка'),
       notes: notes.trim() || undefined,
       items,
       createdAt: initial?.createdAt ?? now,
@@ -111,30 +125,34 @@ export function CustomPlanSheet({
 
   return (
     <Sheet
-      title={initial ? 'Edit custom plan' : 'Build custom plan'}
-      eyebrow={items.length > 0 ? `${items.length} exercises · ~${estimateCustomMinutes(items)} min` : 'Custom daily workout'}
+      title={initial ? t('Edit custom plan', 'Редактировать план') : t('Build custom plan', 'Создать свой план')}
+      eyebrow={
+        items.length > 0
+          ? `${pluralExercises(items.length, lang)} · ~${estimateCustomMinutes(items)} ${t('min', 'мин')}`
+          : t('Custom daily workout', 'Своя тренировка дня')
+      }
       onClose={onClose}
       id="custom-plan-sheet"
     >
       <div className="field">
-        <label htmlFor="plan-name">Plan name</label>
+        <label htmlFor="plan-name">{t('Plan name', 'Название плана')}</label>
         <input
           id="plan-name"
           type="text"
           className="input"
-          placeholder="e.g. Upper Body Pump, Quick Travel 20m, Legs & Core"
+          placeholder={t('e.g. Upper Body Pump, Quick Travel 20m, Legs & Core', 'например: Верх тела, Быстрая 20 мин, Ноги и кор')}
           value={name}
           onChange={(e) => setName(e.target.value)}
         />
       </div>
 
       <div className="field">
-        <label htmlFor="plan-notes">Notes (optional)</label>
+        <label htmlFor="plan-notes">{t('Notes (optional)', 'Заметка (необязательно)')}</label>
         <input
           id="plan-notes"
           type="text"
           className="input"
-          placeholder="Focus, travel gear, or target tempo…"
+          placeholder={t('Focus, travel gear, or target tempo…', 'Акцент, инвентарь или темп…')}
           value={notes}
           onChange={(e) => setNotes(e.target.value)}
         />
@@ -143,7 +161,7 @@ export function CustomPlanSheet({
       {!initial && (
         <div className="row wrap" style={{ gap: 8 }}>
           <span className="tiny muted" style={{ width: '100%' }}>
-            Quick start from a standard workout:
+            {t('Quick start from a standard workout:', 'Быстрый старт на основе стандартной:')}
           </span>
           <button
             type="button"
@@ -152,10 +170,10 @@ export function CustomPlanSheet({
             id="plan-copy-a"
             onClick={() => {
               setItems(itemsFromWorkout('A'))
-              if (!name.trim()) setName('Custom Workout A')
+              if (!name.trim()) setName(t('Custom Workout A', 'Своя тренировка A'))
             }}
           >
-            Copy Workout A
+            {t('Copy Workout A', 'Взять тренировку A')}
           </button>
           <button
             type="button"
@@ -164,10 +182,10 @@ export function CustomPlanSheet({
             id="plan-copy-b"
             onClick={() => {
               setItems(itemsFromWorkout('B'))
-              if (!name.trim()) setName('Custom Workout B')
+              if (!name.trim()) setName(t('Custom Workout B', 'Своя тренировка B'))
             }}
           >
-            Copy Workout B
+            {t('Copy Workout B', 'Взять тренировку B')}
           </button>
           {items.length > 0 && (
             <button
@@ -176,7 +194,7 @@ export function CustomPlanSheet({
               style={{ minHeight: 36, fontSize: '0.84rem' }}
               onClick={() => setItems([])}
             >
-              Clear
+              {t('Clear', 'Очистить')}
             </button>
           )}
         </div>
@@ -184,18 +202,21 @@ export function CustomPlanSheet({
 
       <section className="stack">
         <div className="section-head">
-          <h3>Selected exercises ({items.length})</h3>
-          {items.length > 0 && <span className="tiny muted">Rest 0 s = superset with next</span>}
+          <h3>
+            {t('Selected exercises', 'Выбранные упражнения')} ({items.length})
+          </h3>
+          {items.length > 0 && <span className="tiny muted">{t('Rest 0 s = superset with next', 'Отдых 0 с = суперсет со следующим')}</span>}
         </div>
         {items.length === 0 ? (
           <div className="callout">
             <Icon name="info" />
-            <span>Pick exercises below to build your day, or start from Workout A / B above.</span>
+            <span>{t('Pick exercises below to build your day, or start from Workout A / B above.', 'Выберите упражнения ниже или скопируйте тренировку A / B выше.')}</span>
           </div>
         ) : (
           <div className="card list">
             {items.map((item, i) => {
-              const ex = getExercise(item.exerciseId)
+              const raw = getExercise(item.exerciseId)
+              const ex = localizeExercise(raw, lang)
               const loadType = item.loadType ?? (item.weight ? 'weight' : 'band')
               const unit = item.weightUnit ?? settings.weightUnit
               return (
@@ -205,7 +226,7 @@ export function CustomPlanSheet({
                     <img className="thumb" src={exerciseImage(ex.id)} alt="" loading="lazy" />
                     <div className="grow">
                       <div style={{ fontWeight: 700, lineHeight: 1.25 }}>{ex.name}</div>
-                      <div className="tiny muted">{ex.group}</div>
+                      <div className="tiny muted">{localizeGroup(raw.group, lang, raw.group, '').title}</div>
                     </div>
                     <div className="row" style={{ gap: 2 }}>
                       <button
@@ -214,7 +235,7 @@ export function CustomPlanSheet({
                         style={{ ['--h' as string]: '34px' }}
                         disabled={i === 0}
                         onClick={() => moveItem(i, -1)}
-                        aria-label="Move up"
+                        aria-label={t('Move up', 'Выше')}
                       >
                         <Icon name="up" />
                       </button>
@@ -224,7 +245,7 @@ export function CustomPlanSheet({
                         style={{ ['--h' as string]: '34px' }}
                         disabled={i === items.length - 1}
                         onClick={() => moveItem(i, 1)}
-                        aria-label="Move down"
+                        aria-label={t('Move down', 'Ниже')}
                       >
                         <Icon name="down" />
                       </button>
@@ -233,7 +254,7 @@ export function CustomPlanSheet({
                         className="btn btn-quiet btn-icon"
                         style={{ ['--h' as string]: '34px', color: 'var(--danger)' }}
                         onClick={() => removeItem(i)}
-                        aria-label="Remove exercise"
+                        aria-label={t('Remove exercise', 'Удалить упражнение')}
                       >
                         <Icon name="trash" />
                       </button>
@@ -242,7 +263,7 @@ export function CustomPlanSheet({
 
                   <div className="plan-controls">
                     <label className="plan-ctrl">
-                      <span>Sets</span>
+                      <span>{t('Sets', 'Подходы')}</span>
                       <select
                         className="input"
                         value={item.sets}
@@ -256,14 +277,14 @@ export function CustomPlanSheet({
                       </select>
                     </label>
                     <label className="plan-ctrl">
-                      <span>Reps</span>
+                      <span>{t('Reps', 'Повторы')}</span>
                       <div className="row" style={{ gap: 4 }}>
                         <input
                           type="number"
                           min={1}
                           max={100}
                           className="input num"
-                          aria-label="Minimum reps"
+                          aria-label={t('Minimum reps', 'Минимум повторов')}
                           value={item.repMin}
                           onChange={(e) => updateItem(i, { repMin: Math.max(1, Number(e.target.value) || 1) })}
                         />
@@ -273,26 +294,26 @@ export function CustomPlanSheet({
                           min={item.repMin}
                           max={100}
                           className="input num"
-                          aria-label="Maximum reps"
+                          aria-label={t('Maximum reps', 'Максимум повторов')}
                           value={item.repMax}
                           onChange={(e) => updateItem(i, { repMax: Math.max(item.repMin, Number(e.target.value) || item.repMin) })}
                         />
                       </div>
                     </label>
                     <label className="plan-ctrl">
-                      <span>Per</span>
+                      <span>{t('Per', 'Режим')}</span>
                       <select
                         className="input"
                         value={item.per}
                         onChange={(e) => updateItem(i, { per: e.target.value as CustomPlanItem['per'] })}
                       >
-                        <option value="">Total</option>
-                        <option value="side">/ side</option>
-                        <option value="leg">/ leg</option>
+                        <option value="">{t('Total', 'Всего')}</option>
+                        <option value="side">{t('/ side', '/ сторону')}</option>
+                        <option value="leg">{t('/ leg', '/ ногу')}</option>
                       </select>
                     </label>
                     <label className="plan-ctrl">
-                      <span>Rest</span>
+                      <span>{t('Rest', 'Отдых')}</span>
                       <select
                         className="input"
                         value={item.rest}
@@ -300,7 +321,7 @@ export function CustomPlanSheet({
                       >
                         {REST_OPTIONS.map((r) => (
                           <option key={r} value={r}>
-                            {r === 0 ? '0 s (Superset)' : `${r} s`}
+                            {r === 0 ? t('0 s (Superset)', '0 с (суперсет)') : `${r} ${t('s', 'с')}`}
                           </option>
                         ))}
                       </select>
@@ -308,14 +329,14 @@ export function CustomPlanSheet({
                   </div>
 
                   <div className="row wrap" style={{ gap: 8 }}>
-                    <div className="seg" role="group" aria-label="Load type">
+                    <div className="seg" role="group" aria-label={t('Load type', 'Тип нагрузки')}>
                       <button
                         type="button"
                         style={{ padding: '5px 12px', fontSize: '0.8rem' }}
                         aria-pressed={loadType === 'band'}
                         onClick={() => updateItem(i, { loadType: 'band', weight: undefined })}
                       >
-                        Band
+                        {t('Band', 'Лента')}
                       </button>
                       <button
                         type="button"
@@ -323,20 +344,20 @@ export function CustomPlanSheet({
                         aria-pressed={loadType === 'weight'}
                         onClick={() => updateItem(i, { loadType: 'weight', weight: item.weight ?? 10, weightUnit: unit })}
                       >
-                        Weight
+                        {t('Weight', 'Вес')}
                       </button>
                     </div>
                     {loadType === 'band' ? (
                       <select
                         className="input grow"
                         style={{ padding: '6px 10px', fontSize: '0.85rem', borderRadius: 10 }}
-                        aria-label="Band resistance"
+                        aria-label={t('Band resistance', 'Жёсткость ленты')}
                         value={item.band ?? ex.band}
                         onChange={(e) => updateItem(i, { band: Number(e.target.value) as BandLevel })}
                       >
                         {BAND_LEVELS.map((b) => (
                           <option key={b.level} value={b.level}>
-                            {b.label} band
+                            {bandLabelL(b.level, lang)} {t('band', 'лента')}
                           </option>
                         ))}
                       </select>
@@ -349,19 +370,22 @@ export function CustomPlanSheet({
                           step={0.5}
                           className="input num grow"
                           style={{ padding: '6px 10px', fontSize: '0.85rem', borderRadius: 10 }}
-                          aria-label="Target weight"
+                          aria-label={t('Target weight', 'Целевой вес')}
                           value={item.weight ?? 10}
                           onChange={(e) => updateItem(i, { weight: Math.max(0.5, Number(e.target.value) || 0.5) })}
                         />
                         <select
                           className="input"
-                          style={{ width: 72, padding: '6px 8px', fontSize: '0.85rem', borderRadius: 10 }}
-                          aria-label="Weight unit"
+                          style={{ width: 82, padding: '6px 8px', fontSize: '0.85rem', borderRadius: 10 }}
+                          aria-label={t('Weight unit', 'Единицы веса')}
                           value={unit}
-                          onChange={(e) => updateItem(i, { weightUnit: e.target.value as WeightUnit })}
+                          onChange={(e) => {
+                            const nextUnit = e.target.value as WeightUnit
+                            updateItem(i, { weight: convertWeight(item.weight ?? 10, unit, nextUnit), weightUnit: nextUnit })
+                          }}
                         >
-                          <option value="kg">kg</option>
-                          <option value="lb">lb</option>
+                          <option value="kg">{unitLabel('kg', lang)}</option>
+                          <option value="lb">{unitLabel('lb', lang)}</option>
                         </select>
                       </div>
                     )}
@@ -374,25 +398,25 @@ export function CustomPlanSheet({
       </section>
 
       <section className="stack">
-        <h3>Add exercises</h3>
+        <h3>{t('Add exercises', 'Добавить упражнения')}</h3>
         <div className="search">
           <Icon name="search" />
           <input
             type="search"
             id="plan-ex-search"
             className="input"
-            placeholder="Search 24 exercises…"
+            placeholder={t('Search 24 exercises…', 'Поиск по 24 упражнениям…')}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
         </div>
-        <div className="chips" role="group" aria-label="Filter exercises">
+        <div className="chips" role="group" aria-label={t('Filter exercises', 'Фильтр упражнений')}>
           <button type="button" className="chip" aria-pressed={group === 'All'} onClick={() => setGroup('All')}>
-            All
+            {t('All', 'Все')}
           </button>
           {MUSCLE_GROUPS.map((g) => (
             <button key={g.id} type="button" className="chip" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}>
-              {g.title}
+              {localizeGroup(g.id, lang, g.title, g.subtitle).title}
             </button>
           ))}
         </div>
@@ -413,10 +437,14 @@ export function CustomPlanSheet({
                     #{ex.id} {ex.name}
                   </div>
                   <div className="tiny muted">
-                    {ex.group} · {ex.bandLabel}
+                    {localizeGroup(ex.group, lang, ex.group, '').title} · {ex.bandLabel}
                   </div>
                 </div>
-                {count > 0 && <span className="tag tag-band">Added ×{count}</span>}
+                {count > 0 && (
+                  <span className="tag tag-band">
+                    {t('Added', 'Добавлено')} ×{count}
+                  </span>
+                )}
                 <Icon name="plus" style={{ color: 'var(--accent)' }} />
               </button>
             )
@@ -432,7 +460,7 @@ export function CustomPlanSheet({
           disabled={!canSave}
           onClick={() => onSave(buildPlan())}
         >
-          Save plan
+          {t('Save plan', 'Сохранить план')}
         </button>
         <button
           type="button"
@@ -441,7 +469,7 @@ export function CustomPlanSheet({
           disabled={!canSave}
           onClick={() => onSaveAndStart(buildPlan())}
         >
-          <Icon name="play" /> Save &amp; start
+          <Icon name="play" /> {t('Save & start', 'Сохранить и начать')}
         </button>
       </div>
     </Sheet>

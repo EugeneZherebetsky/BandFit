@@ -1,6 +1,15 @@
 import { exerciseImage, getExercise } from '../data/exercises'
-import { COOL_DOWN, WARM_UP, WORKOUTS, repsLabel, slotKey, toBlocks } from '../data/program'
-import { anchorNote, estimateMinutes, resolveExercise, setsFor, weekInfo } from '../lib/progress'
+import { COOL_DOWN_RU, WARM_UP_RU } from '../data/exercises.ru'
+import { COOL_DOWN, WARM_UP, WORKOUTS, slotKey, toBlocks } from '../data/program'
+import {
+  anchorNoteL,
+  localizeExercise,
+  localizePhase,
+  localizeTarget,
+  repsLabelL,
+  useI18n,
+} from '../lib/i18n'
+import { estimateMinutes, resolveExercise, setsFor, weekInfo } from '../lib/progress'
 import { useStore } from '../lib/store'
 import type { WorkoutId } from '../lib/types'
 import { Icon } from './Icon'
@@ -18,49 +27,57 @@ export function WorkoutPreview({
   onOpenExercise: (id: number) => void
 }) {
   const { settings, updateSettings } = useStore()
+  const { lang, ru, t } = useI18n()
   const info = weekInfo(settings.programStart)
+  const phase = localizePhase(info.phase, lang)
   const w = WORKOUTS[workout]
+  const wName = t(w.name, `Тренировка ${workout}`)
+  const warmupItems = ru ? WARM_UP_RU : WARM_UP
+  const cooldownItems = ru ? COOL_DOWN_RU : COOL_DOWN
 
   const setSwap = (key: string, id: number) => updateSettings({ swaps: { ...settings.swaps, [key]: id } })
 
   return (
     <Sheet
-      title={w.name}
-      eyebrow={`Week ${info.week} · ${info.phase.name} · ~${estimateMinutes(workout, info.phase.id)} min`}
+      title={wName}
+      eyebrow={t(
+        `Week ${info.week} · ${phase.name} · ~${estimateMinutes(workout, info.phase.id)} min`,
+        `Неделя ${info.week} · ${phase.name} · ~${estimateMinutes(workout, info.phase.id)} мин`,
+      )}
       onClose={onClose}
       id="workout-preview"
     >
       <div className="callout callout-info">
         <Icon name="info" />
         <span>
-          <b>{info.phase.name} phase.</b> {info.phase.what}
+          <b>{t(`${phase.name} phase.`, `Фаза «${phase.name}».`)}</b> {phase.what}
         </span>
       </div>
 
       <section className="stack">
         <div className="section-head">
-          <h3>Warm-up · 5 min</h3>
-          <span className="small muted">{WARM_UP.length} moves</span>
+          <h3>{t('Warm-up · 5 min', 'Разминка · 5 мин')}</h3>
+          <span className="small muted">{t(`${WARM_UP.length} moves`, `${WARM_UP.length} упр.`)}</span>
         </div>
-        <p className="small muted">{WARM_UP.map((x) => x.name).join(' · ')}</p>
+        <p className="small muted">{warmupItems.map((x) => x.name).join(' · ')}</p>
       </section>
 
       <section className="stack">
-        <h3>Main workout</h3>
+        <h3>{t('Main workout', 'Основная часть')}</h3>
         <div className="stack" style={{ gap: 10 }}>
           {toBlocks(w.slots).map((block) => (
             <div className={`card list ${block.length > 1 ? 'superset-rail' : ''}`} key={block[0].label}>
               {block.length > 1 && (
                 <div className="list-item" style={{ paddingBottom: 0 }}>
-                  <span className="tag tag-accent">Superset</span>
-                  <span className="tiny muted">One set of each back-to-back, then rest</span>
+                  <span className="tag tag-accent">{t('Superset', 'Суперсет')}</span>
+                  <span className="tiny muted">{t('One set of each back-to-back, then rest', 'По одному подходу подряд без паузы, затем отдых')}</span>
                 </div>
               )}
               {block.map((slot) => {
                 const key = slotKey(workout, slot)
                 const id = resolveExercise(workout, slot, settings)
-                const ex = getExercise(id)
-                const note = anchorNote(id, settings)
+                const ex = localizeExercise(getExercise(id), lang)
+                const note = anchorNoteL(id, settings, lang)
                 const options = slot.swaps ? [slot.exerciseId, ...slot.swaps] : null
                 return (
                   <div className="list-item" key={slot.label} style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
@@ -74,18 +91,23 @@ export function WorkoutPreview({
                     >
                       <div style={{ fontWeight: 700 }}>{ex.name}</div>
                       <div className="small muted">
-                        {setsFor(slot, info.phase.id)} × {repsLabel(slot)} · {slot.rest ? `rest ${slot.rest + settings.restOffset} s` : 'no rest'} ·{' '}
-                        {slot.target}
+                        {setsFor(slot, info.phase.id)} × {repsLabelL(slot, lang)} ·{' '}
+                        {slot.rest
+                          ? t(`rest ${slot.rest + settings.restOffset} s`, `отдых ${slot.rest + settings.restOffset} с`)
+                          : t('no rest', 'без отдыха')}{' '}
+                        · {localizeTarget(slot.target, lang)}
                       </div>
                       {note && <div className="tiny" style={{ color: 'var(--info)', marginTop: 4 }}>{note}</div>}
                       {!settings.hasDoorAnchor && slot.exerciseId === 9 && (
-                        <div className="tiny" style={{ color: 'var(--info)', marginTop: 4 }}>No door anchor: swapped in Pull-Aparts (#5).</div>
+                        <div className="tiny" style={{ color: 'var(--info)', marginTop: 4 }}>
+                          {t('No door anchor: swapped in Pull-Aparts (#5).', 'Без дверного якоря: заменено на разведение ленты (№5).')}
+                        </div>
                       )}
                     </button>
                     <img className="thumb" src={exerciseImage(id)} alt="" loading="lazy" />
                     {options && !(slot.exerciseId === 9 && !settings.hasDoorAnchor) && (
                       <div style={{ flexBasis: '100%', paddingLeft: 44, marginTop: 4 }}>
-                        <div className="seg" role="group" aria-label="Choose variation">
+                        <div className="seg" role="group" aria-label={t('Choose variation', 'Выбор варианта')}>
                           {options.map((o) => (
                             <button
                               key={o}
@@ -94,7 +116,7 @@ export function WorkoutPreview({
                               onClick={() => setSwap(key, o)}
                               id={`swap-${workout}-${slot.label}-${o}`}
                             >
-                              #{o} {getExercise(o).name.replace(/^(Standing|Banded|Bent-Over) /, '')}
+                              #{o} {localizeExercise(getExercise(o), lang).name.replace(/^(Standing|Banded|Bent-Over) /, '')}
                             </button>
                           ))}
                         </div>
@@ -107,20 +129,23 @@ export function WorkoutPreview({
           ))}
         </div>
         <p className="tiny muted">
-          Pick a band that leaves 1–3 good reps in reserve at the end of each set. Swap variations every 4 weeks for a fresh stimulus.
+          {t(
+            'Pick a band that leaves 1–3 good reps in reserve at the end of each set. Swap variations every 4 weeks for a fresh stimulus.',
+            'Выбирайте ленту или вес с запасом 1–3 чистых повтора в конце подхода. Меняйте варианты каждые 4 недели для нового стимула.',
+          )}
         </p>
       </section>
 
       <section className="stack">
         <div className="section-head">
-          <h3>Cool-down · 5 min</h3>
-          <span className="small muted">{COOL_DOWN.length} stretches</span>
+          <h3>{t('Cool-down · 5 min', 'Заминка · 5 мин')}</h3>
+          <span className="small muted">{t(`${COOL_DOWN.length} stretches`, `${COOL_DOWN.length} упр.`)}</span>
         </div>
-        <p className="small muted">{COOL_DOWN.map((x) => x.name).join(' · ')}</p>
+        <p className="small muted">{cooldownItems.map((x) => x.name).join(' · ')}</p>
       </section>
 
       <button className="btn btn-primary btn-lg btn-block" onClick={onStart} id="preview-start">
-        <Icon name="play" /> Start {w.name}
+        <Icon name="play" /> {t(`Start ${w.name}`, `Начать тренировку ${workout}`)}
       </button>
     </Sheet>
   )

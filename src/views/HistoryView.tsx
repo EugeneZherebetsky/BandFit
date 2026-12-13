@@ -1,15 +1,23 @@
 import { useMemo, useState } from 'react'
 import { getExercise } from '../data/exercises'
+import { WEEK_DAYS_RU } from '../data/exercises.ru'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
 import { Sheet } from '../components/ui'
+import {
+  fmtDateL,
+  fmtDurationL,
+  formatLoadL,
+  localizeExercise,
+  pluralReps,
+  pluralSets,
+  useI18n,
+} from '../lib/i18n'
 import { doneSets, totalReps } from '../lib/progress'
 import { useStore } from '../lib/store'
-import { fmtDate, fmtDuration } from '../lib/timer'
-import { formatLoad } from '../lib/types'
 import type { Session } from '../lib/types'
 
-const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const DOW_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
 function dayKey(d: Date): string {
   return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`
@@ -17,6 +25,7 @@ function dayKey(d: Date): string {
 
 export function HistoryView() {
   const { sessions, deleteSession } = useStore()
+  const { lang, t } = useI18n()
   const [today] = useState(() => new Date())
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [open, setOpen] = useState<Session | null>(null)
@@ -47,6 +56,7 @@ export function HistoryView() {
 
   const todayK = dayKey(today)
   const recent = useMemo(() => [...sessions].reverse(), [sessions])
+  const dow = lang === 'ru' ? WEEK_DAYS_RU : DOW_EN
 
   const shiftMonth = (delta: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1))
 
@@ -54,24 +64,26 @@ export function HistoryView() {
     <div className="page" id="page-history">
       <header className="page-head">
         <div>
-          <span className="eyebrow">Training log</span>
-          <h1>History</h1>
+          <span className="eyebrow">{t('Training log', 'Журнал тренировок')}</span>
+          <h1>{t('History', 'История')}</h1>
         </div>
       </header>
 
       <section className="card card-pad stack">
         <div className="row between">
-          <button type="button" className="btn btn-quiet btn-icon" onClick={() => shiftMonth(-1)} aria-label="Previous month" id="cal-prev">
+          <button type="button" className="btn btn-quiet btn-icon" onClick={() => shiftMonth(-1)} aria-label={t('Previous month', 'Предыдущий месяц')} id="cal-prev">
             <Icon name="left" />
           </button>
-          <h3>{month.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}</h3>
-          <button type="button" className="btn btn-quiet btn-icon" onClick={() => shiftMonth(1)} aria-label="Next month" id="cal-next">
+          <h3 style={{ textTransform: 'capitalize' }}>
+            {month.toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-US', { month: 'long', year: 'numeric' })}
+          </h3>
+          <button type="button" className="btn btn-quiet btn-icon" onClick={() => shiftMonth(1)} aria-label={t('Next month', 'Следующий месяц')} id="cal-next">
             <Icon name="right" />
           </button>
         </div>
 
-        <div className="cal" role="grid" aria-label="Workout calendar">
-          {DOW.map((d) => (
+        <div className="cal" role="grid" aria-label={t('Workout calendar', 'Календарь тренировок')}>
+          {dow.map((d) => (
             <div className="cal-dow" key={d}>
               {d}
             </div>
@@ -90,7 +102,11 @@ export function HistoryView() {
                 data-w={last?.workout}
                 disabled={!last}
                 onClick={() => last && setOpen(last)}
-                title={last ? `${last.planName ?? `Workout ${last.workout}`} · ${fmtDuration(last.durationSec)}` : undefined}
+                title={
+                  last
+                    ? `${last.planName ?? t(`Workout ${last.workout}`, `Тренировка ${last.workout}`)} · ${fmtDurationL(last.durationSec, lang)}`
+                    : undefined
+                }
               >
                 {date.getDate()}
               </button>
@@ -101,29 +117,31 @@ export function HistoryView() {
         <div className="legend">
           <span>
             <i style={{ background: 'var(--accent)' }} />
-            Workout A
+            {t('Workout A', 'Тренировка A')}
           </span>
           <span>
             <i style={{ background: 'var(--info)' }} />
-            Workout B
+            {t('Workout B', 'Тренировка B')}
           </span>
           <span>
             <i style={{ background: 'var(--band)' }} />
-            Custom
+            {t('Custom', 'Свой план')}
           </span>
         </div>
       </section>
 
       <section className="section">
         <div className="section-head">
-          <h2>Completed sessions</h2>
-          <span className="small muted num">{sessions.length} total</span>
+          <h2>{t('Completed sessions', 'Завершённые тренировки')}</h2>
+          <span className="small muted num">
+            {sessions.length} {t('total', 'всего')}
+          </span>
         </div>
 
         {recent.length === 0 ? (
           <div className="card empty">
             <Icon name="calendar" />
-            <p>No workouts logged yet. Finish a session and it will appear here.</p>
+            <p>{t('No workouts logged yet. Finish a session and it will appear here.', 'Пока нет записанных тренировок. Завершите первую — она появится здесь.')}</p>
           </div>
         ) : (
           <div className="card list">
@@ -134,11 +152,12 @@ export function HistoryView() {
                 </span>
                 <div className="grow">
                   <div style={{ fontWeight: 750 }}>
-                    {s.planName ?? `Workout ${s.workout}`} <span className="small muted">· Week {s.week}</span>
+                    {s.planName ?? t(`Workout ${s.workout}`, `Тренировка ${s.workout}`)}{' '}
+                    <span className="small muted">· {t(`Week ${s.week}`, `Неделя ${s.week}`)}</span>
                   </div>
                   <div className="small muted">
-                    {fmtDate(s.startedAt)} · {fmtDuration(s.durationSec)} · {doneSets(s)} {doneSets(s) === 1 ? 'set' : 'sets'} · {totalReps(s)}{' '}
-                    {totalReps(s) === 1 ? 'rep' : 'reps'}
+                    {fmtDateL(s.startedAt, lang)} · {fmtDurationL(s.durationSec, lang)} · {pluralSets(doneSets(s), lang)} ·{' '}
+                    {pluralReps(totalReps(s), lang)}
                   </div>
                 </div>
                 {s.effort !== undefined && <span className="tag">RPE {s.effort}</span>}
@@ -151,30 +170,39 @@ export function HistoryView() {
 
       {open && (
         <Sheet
-          title={open.planName ?? `Workout ${open.workout}`}
-          eyebrow={`Week ${open.week} · ${fmtDate(open.startedAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}`}
+          title={open.planName ?? t(`Workout ${open.workout}`, `Тренировка ${open.workout}`)}
+          eyebrow={`${t(`Week ${open.week}`, `Неделя ${open.week}`)} · ${fmtDateL(open.startedAt, lang, {
+            weekday: 'long',
+            month: 'long',
+            day: 'numeric',
+            year: 'numeric',
+          })}`}
           onClose={() => setOpen(null)}
           id="session-detail"
         >
           <div className="stats">
             <div className="card stat">
-              <b className="num">{fmtDuration(open.durationSec)}</b>
-              <span>Time</span>
+              <b className="num">{fmtDurationL(open.durationSec, lang)}</b>
+              <span>{t('Time', 'Время')}</span>
             </div>
             <div className="card stat">
               <b className="num">{doneSets(open)}</b>
-              <span>Sets</span>
+              <span>{t('Sets', 'Подходы')}</span>
             </div>
             <div className="card stat">
               <b className="num">{totalReps(open)}</b>
-              <span>Reps</span>
+              <span>{t('Reps', 'Повторы')}</span>
             </div>
           </div>
 
           <div className="row wrap">
-            {open.warmupDone && <span className="tag tag-band">Warm-up done</span>}
-            {open.cooldownDone && <span className="tag tag-band">Cool-down done</span>}
-            {open.effort !== undefined && <span className="tag">Effort {open.effort}/10</span>}
+            {open.warmupDone && <span className="tag tag-band">{t('Warm-up done', 'Разминка выполнена')}</span>}
+            {open.cooldownDone && <span className="tag tag-band">{t('Cool-down done', 'Заминка выполнена')}</span>}
+            {open.effort !== undefined && (
+              <span className="tag">
+                {t('Effort', 'Нагрузка')} {open.effort}/10
+              </span>
+            )}
           </div>
 
           {open.notes && (
@@ -186,7 +214,7 @@ export function HistoryView() {
 
           <div className="card list">
             {open.exercises.map((e) => {
-              const ex = getExercise(e.exerciseId)
+              const ex = localizeExercise(getExercise(e.exerciseId), lang)
               const done = e.sets.filter((x) => x.done)
               return (
                 <button
@@ -200,10 +228,10 @@ export function HistoryView() {
                   <div className="grow">
                     <div style={{ fontWeight: 700 }}>{ex.name}</div>
                     {done.length === 0 ? (
-                      <div className="tiny muted">Skipped</div>
+                      <div className="tiny muted">{t('Skipped', 'Пропущено')}</div>
                     ) : (
                       <div className="small muted num">
-                        {done.map((x) => `${x.reps} (${formatLoad(x)})`).join(' · ')}
+                        {done.map((x) => `${x.reps} (${formatLoadL(x, lang)})`).join(' · ')}
                       </div>
                     )}
                   </div>
@@ -217,13 +245,13 @@ export function HistoryView() {
             className="btn btn-danger btn-block"
             id="delete-session"
             onClick={() => {
-              if (window.confirm('Delete this session from your history?')) {
+              if (window.confirm(t('Delete this session from your history?', 'Удалить эту тренировку из истории?'))) {
                 deleteSession(open.id)
                 setOpen(null)
               }
             }}
           >
-            <Icon name="trash" /> Delete session
+            <Icon name="trash" /> {t('Delete session', 'Удалить тренировку')}
           </button>
         </Sheet>
       )}

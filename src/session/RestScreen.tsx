@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { exerciseImage, getExercise } from '../data/exercises'
-import { repsLabel } from '../data/program'
 import { Icon } from '../components/Icon'
+import { localizeExercise, repsLabelL, useI18n } from '../lib/i18n'
 import type { ActiveSession } from '../lib/session'
 import { buzz, sounds } from '../lib/timer'
 import { useStore } from '../lib/store'
@@ -20,6 +20,7 @@ export function RestScreen({
   onSkip: () => void
 }) {
   const { settings } = useStore()
+  const { lang, t } = useI18n()
   const rest = session.rest!
   const remainingMs = rest.pausedRemaining ?? Math.max(0, rest.endsAt - now)
   const remaining = Math.ceil(remainingMs / 1000)
@@ -47,15 +48,21 @@ export function RestScreen({
   const step = session.queue[session.cursor]
   const nextLog = step ? session.exercises[step.ex] : null
   const nextSlot = step ? session.slots[step.ex] : null
-  const nextEx = nextLog ? getExercise(nextLog.exerciseId) : null
+  const nextEx = nextLog ? localizeExercise(getExercise(nextLog.exerciseId), lang) : null
 
   return (
     <div className="rest" role="timer" aria-live="off">
       <div className="rest-top">
         <span className="eyebrow" style={{ color: 'hsl(220 18% 70%)' }}>
-          Rest
+          {t('Rest', 'Отдых')}
         </span>
-        <button type="button" className="btn btn-ghost btn-icon" onClick={onTogglePause} id="rest-pause" aria-label={rest.pausedRemaining !== null ? 'Resume rest' : 'Pause rest'}>
+        <button
+          type="button"
+          className="btn btn-ghost btn-icon"
+          onClick={onTogglePause}
+          id="rest-pause"
+          aria-label={rest.pausedRemaining !== null ? t('Resume rest', 'Продолжить отдых') : t('Pause rest', 'Пауза')}
+        >
           <Icon name={rest.pausedRemaining !== null ? 'play' : 'pause'} />
         </button>
       </div>
@@ -67,17 +74,19 @@ export function RestScreen({
             <circle className="bar" cx="150" cy="150" r={r} strokeDasharray={c} strokeDashoffset={c * (1 - frac)} />
           </svg>
           <div className="ring-label">
-            <b id="rest-remaining">{Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}</b>
-            <span>{rest.pausedRemaining !== null ? 'Paused' : 'Breathe'}</span>
+            <b id="rest-remaining">
+              {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, '0')}
+            </b>
+            <span>{rest.pausedRemaining !== null ? t('Paused', 'Пауза') : t('Breathe', 'Дышите')}</span>
           </div>
         </div>
 
         <div className="rest-adjust">
           <button type="button" className="btn btn-ghost" onClick={() => onAdjust(-15)} id="rest-minus">
-            −15 s
+            −15 {t('s', 'с')}
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => onAdjust(15)} id="rest-plus">
-            +15 s
+            +15 {t('s', 'с')}
           </button>
         </div>
 
@@ -86,11 +95,11 @@ export function RestScreen({
             <img src={exerciseImage(nextEx.id)} alt="" />
             <div className="grow">
               <div className="eyebrow" style={{ color: 'hsl(220 18% 70%)' }}>
-                Up next · set {step.set + 1} of {nextLog.sets.length}
+                {t(`Up next · set ${step.set + 1} of ${nextLog.sets.length}`, `Далее · подход ${step.set + 1} из ${nextLog.sets.length}`)}
               </div>
               <div style={{ fontWeight: 750, lineHeight: 1.25 }}>{nextEx.name}</div>
               <div className="small" style={{ color: 'hsl(220 18% 72%)' }}>
-                {repsLabel(nextSlot)} reps
+                {repsLabelL(nextSlot, lang)} {t('reps', 'повт.')}
               </div>
             </div>
           </div>
@@ -99,7 +108,7 @@ export function RestScreen({
 
       <div className="rest-foot">
         <button type="button" className="btn btn-primary btn-lg" onClick={onSkip} id="rest-skip">
-          Skip rest <Icon name="right" />
+          {t('Skip rest', 'Пропустить отдых')} <Icon name="right" />
         </button>
       </div>
     </div>
