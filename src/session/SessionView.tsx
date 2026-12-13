@@ -244,7 +244,7 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
             <>
               <div className="set-title">
                 <span className="eyebrow">{t('Quick safety check', 'Быстрая проверка')}</span>
-                <h1>{t('Ready your band', 'Проверьте ленту')}</h1>
+                <h1>{t('Ready your setup', 'Проверьте снаряжение')}</h1>
               </div>
               <div className="card list">
                 {safetyRules.map((rule) => (

@@ -22,7 +22,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('BandFit crashed', error, info.componentStack)
+    console.error('FormArc crashed', error, info.componentStack)
   }
 
   private downloadData = () => {
@@ -31,7 +31,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
     const url = URL.createObjectURL(new Blob([JSON.stringify(raw, null, 2)], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
-    a.download = 'bandfit-raw-data.json'
+    a.download = 'formarc-raw-data.json'
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -55,7 +55,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
       <div className="page" id="app-error" role="alert" style={{ maxWidth: 520, margin: '0 auto' }}>
         <h1>Something went wrong</h1>
         <p className="muted">
-          BandFit hit an error, probably from saved data it couldn't read. Try the options below in order. Download your data first so nothing is lost.
+          FormArc hit an error, probably from saved data it couldn't read. Try the options below in order. Download your data first so nothing is lost.
         </p>
         <p className="small muted">{this.state.error.message}</p>
         <div className="stack">

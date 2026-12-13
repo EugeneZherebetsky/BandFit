@@ -167,7 +167,7 @@ export function parseBackup(data: unknown): {
   customPlans: CustomPlan[]
   dropped: number
 } {
-  if (!isObj(data) || !Array.isArray(data.sessions)) throw new Error('This file does not look like a BandFit backup.')
+  if (!isObj(data) || !Array.isArray(data.sessions)) throw new Error('This file does not look like a FormArc backup.')
   const { sessions, dropped } = cleanSessions(data.sessions)
   if (data.sessions.length > 0 && sessions.length === 0) throw new Error('None of the workouts in this backup could be read.')
   const customPlans = cleanPlans(data.customPlans)

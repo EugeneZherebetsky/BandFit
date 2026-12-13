@@ -30,7 +30,7 @@ export function GuideView() {
         <div>
           <span className="eyebrow">{t('Reference', 'Справочник')}</span>
           <h1>{t('Training guide', 'Руководство')}</h1>
-          <p>{t('Everything from the Full-Body Resistance Band Workout guide.', 'Полное руководство по тренировкам всего тела с резиновой лентой.')}</p>
+          <p>{t('Training principles, progression, warm-up, cool-down, and resistance band technique.', 'Принципы тренировок, прогрессия, разминка, заминка и техника работы с лентами.')}</p>
         </div>
       </header>
 

@@ -42,7 +42,7 @@ export function AuthSheet({
   return (
     <Sheet
       title={mode === 'login' ? t('Sign in', 'Вход') : t('Create account', 'Создать аккаунт')}
-      eyebrow={t('Personal BandFit account', 'Личный аккаунт BandFit')}
+      eyebrow={t('Personal FormArc account', 'Личный аккаунт FormArc')}
       onClose={onClose}
       id="auth-sheet"
     >

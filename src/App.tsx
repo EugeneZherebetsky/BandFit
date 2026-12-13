@@ -56,7 +56,7 @@ function AppShell() {
 
   useEffect(() => {
     document.documentElement.lang = lang
-    document.title = lang === 'ru' ? 'BandFit — Тренировки с резиновой лентой' : 'BandFit — Full-Body Resistance Band Workout'
+    document.title = lang === 'ru' ? 'FormArc — Тренировки, сила и мобильность' : 'FormArc — Strength, Mobility & Workout Tracker'
   }, [lang])
 
   const showToast = useCallback((msg: string) => {
@@ -121,7 +121,7 @@ function AppShell() {
           <span className="logo">
             <Icon name="band" />
           </span>
-          <span>BandFit</span>
+          <span>FormArc</span>
         </div>
         {NAV.map((item) => (
           <button

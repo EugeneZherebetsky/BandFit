@@ -83,7 +83,7 @@ export function HomeView({
             {user ? `${user.displayName} · ` : ''}
             {t(`Week ${info.week} · ${phase.name} phase`, `Неделя ${info.week} · фаза «${phase.name}»`)}
           </span>
-          <h1>{t('BandFit', 'BandFit')}</h1>
+          <h1>FormArc</h1>
         </div>
       </header>
 
@@ -188,8 +188,8 @@ export function HomeView({
               <div style={{ fontWeight: 700 }}>{t('Build your own workout day', 'Соберите свою тренировку дня')}</div>
               <p className="small muted">
                 {t(
-                  'Pick any exercises, sets, reps, and rest times alongside Workout A & B.',
-                  'Выбирайте любые упражнения, подходы, повторы, ленту или вес дополнительно к тренировкам A и B.',
+                  'Build a routine from 724 exercises (bodyweight, bands, weights & mobility) or start from a preset template.',
+                  'Соберите тренировку из 724 упражнений (свой вес, ленты, веса и мобильность) или начните с готового шаблона.',
                 )}
               </p>
             </div>
