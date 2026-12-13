@@ -44,12 +44,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
 
-  const initialGuest = useMemo(() => loadNamespace(null), [])
-  const [settings, setSettings] = useState<Settings>(initialGuest.settings)
-  const [sessions, setSessions] = useState<Session[]>(initialGuest.sessions)
-  const [customPlans, setCustomPlans] = useState<CustomPlan[]>(initialGuest.customPlans)
-  const [deletions, setDeletions] = useState<SyncDeletions>(initialGuest.deletions)
-  const [active, setActiveState] = useState<ActiveSession | null>(initialGuest.active)
+  const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
+  const [sessions, setSessions] = useState<Session[]>([])
+  const [customPlans, setCustomPlans] = useState<CustomPlan[]>([])
+  const [deletions, setDeletions] = useState<SyncDeletions>(EMPTY_DELETIONS)
+  const [active, setActiveState] = useState<ActiveSession | null>(null)
 
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle')
   const [syncError, setSyncError] = useState<string | null>(null)
@@ -60,29 +59,35 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     stateRef.current = { user, settings, sessions, customPlans, deletions }
   }, [user, settings, sessions, customPlans, deletions])
 
-  // Persist to the active user's own localStorage namespace (or guest namespace when signed out).
+  // Persist to the active user's own localStorage namespace (or guest namespace when signed out),
+  // but never overwrite storage before the initial /api/auth/me check completes.
   const userId = user?.id ?? null
   useEffect(() => {
+    if (authLoading) return
     const keys = storageKeys(userId)
     localStorage.setItem(keys.settings, JSON.stringify(settings))
-  }, [userId, settings])
+  }, [authLoading, userId, settings])
   useEffect(() => {
+    if (authLoading) return
     const keys = storageKeys(userId)
     localStorage.setItem(keys.sessions, JSON.stringify(sessions))
-  }, [userId, sessions])
+  }, [authLoading, userId, sessions])
   useEffect(() => {
+    if (authLoading) return
     const keys = storageKeys(userId)
     localStorage.setItem(keys.plans, JSON.stringify(customPlans))
-  }, [userId, customPlans])
+  }, [authLoading, userId, customPlans])
   useEffect(() => {
+    if (authLoading) return
     const keys = storageKeys(userId)
     localStorage.setItem(keys.deletions, JSON.stringify(deletions))
-  }, [userId, deletions])
+  }, [authLoading, userId, deletions])
   useEffect(() => {
+    if (authLoading) return
     const keys = storageKeys(userId)
     if (active) localStorage.setItem(keys.active, JSON.stringify(active))
     else localStorage.removeItem(keys.active)
-  }, [userId, active])
+  }, [authLoading, userId, active])
 
   const handleSyncError = useCallback((err: unknown) => {
     if (err instanceof ApiError) {
@@ -209,9 +214,16 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return syncWithLocal(stateRef.current)
   }, [syncWithLocal])
 
-  // Check current auth session on startup and load that user's isolated namespace + sync with D1.
+  // Check current auth session on startup and load only that user's namespace (or guest if signed out).
   useEffect(() => {
     let cancelled = false
+    const applyNamespace = (ns: ReturnType<typeof loadNamespace>) => {
+      setSettings(ns.settings)
+      setSessions(ns.sessions)
+      setCustomPlans(ns.customPlans)
+      setDeletions(ns.deletions)
+      setActiveState(ns.active)
+    }
     ;(async () => {
       try {
         const { user: me } = await syncApi.me()
@@ -219,15 +231,15 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         if (me) {
           const ns = loadNamespace(me.id)
           setUser(me)
-          setSettings(ns.settings)
-          setSessions(ns.sessions)
-          setCustomPlans(ns.customPlans)
-          setDeletions(ns.deletions)
-          setActiveState(ns.active)
+          applyNamespace(ns)
+          setAuthLoading(false)
           await syncWithLocal(ns)
+          return
         }
+        applyNamespace(loadNamespace(null))
       } catch {
-        // Offline or Vite-only static dev server without Worker API: stay in local mode.
+        // Offline or Vite-only static dev server without Worker API: fall back to guest local mode.
+        if (!cancelled) applyNamespace(loadNamespace(null))
       } finally {
         if (!cancelled) setAuthLoading(false)
       }

@@ -100,4 +100,16 @@ export const syncApi = {
       method: 'PUT',
       body: JSON.stringify(settings),
     }),
+
+  legacyStatus: () =>
+    req<{ available: boolean; sessions: number; customPlans: number; hasSettings: boolean; requiresPassphrase: boolean }>(
+      '/api/legacy',
+      { method: 'GET' },
+    ),
+
+  claimLegacy: (passphrase?: string) =>
+    req<{ ok: boolean; claimedSessions: number; claimedPlans: number; claimedSettings: boolean }>('/api/legacy/claim', {
+      method: 'POST',
+      body: JSON.stringify({ passphrase: passphrase ?? '' }),
+    }),
 }

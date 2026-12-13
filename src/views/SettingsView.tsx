@@ -1,10 +1,11 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { AuthSheet } from '../components/AuthSheet'
 import { Icon } from '../components/Icon'
 import { Switch } from '../components/ui'
 import { todayISO, weekInfo } from '../lib/progress'
 import { useStore } from '../lib/store'
+import { syncApi } from '../lib/sync'
 import { sounds, unlockAudio } from '../lib/timer'
 import type { SyncStatus } from '../lib/types'
 
@@ -33,9 +34,49 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
     resetAll,
   } = useStore()
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null)
+  const [legacy, setLegacy] = useState<{
+    available: boolean
+    sessions: number
+    customPlans: number
+    hasSettings: boolean
+    requiresPassphrase: boolean
+  } | null>(null)
+  const [legacyPass, setLegacyPass] = useState('')
+  const [claiming, setClaiming] = useState(false)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const info = weekInfo(settings.programStart)
   const badge = SYNC_LABELS[syncStatus]
+
+  useEffect(() => {
+    if (!user) return
+    let cancelled = false
+    void syncApi
+      .legacyStatus()
+      .then((res) => {
+        if (!cancelled) setLegacy(res.available ? res : null)
+      })
+      .catch(() => {
+        if (!cancelled) setLegacy(null)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [user])
+
+  const claimLegacy = async () => {
+    setClaiming(true)
+    try {
+      const res = await syncApi.claimLegacy(legacyPass)
+      setLegacy(null)
+      setLegacyPass('')
+      await syncNow()
+      onToast(`Claimed ${res.claimedSessions} sessions & ${res.claimedPlans} plans into your account`)
+    } catch (err) {
+      onToast(err instanceof Error ? err.message : 'Could not claim legacy data')
+    } finally {
+      setClaiming(false)
+    }
+  }
 
   const exportJSON = () => {
     const payload = { version: 2, exportedAt: new Date().toISOString(), settings, sessions, customPlans }
@@ -127,6 +168,38 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
               )}
               {lastSyncedAt && (
                 <div className="tiny muted">Last synced at {new Date(lastSyncedAt).toLocaleTimeString()}</div>
+              )}
+              {legacy && (
+                <div className="callout callout-info" style={{ flexDirection: 'column', gap: 10 }} id="legacy-claim-box">
+                  <div className="row">
+                    <Icon name="download" />
+                    <span>
+                      <b>Previous cloud data found:</b> {legacy.sessions} sessions, {legacy.customPlans} custom plans
+                      {legacy.hasSettings ? ', and saved settings' : ''} from before multi-user accounts.
+                    </span>
+                  </div>
+                  <div className="row wrap" style={{ gap: 8 }}>
+                    {legacy.requiresPassphrase && (
+                      <input
+                        type="password"
+                        id="legacy-passphrase"
+                        className="input grow"
+                        placeholder="Enter previous SYNC_SECRET passphrase…"
+                        value={legacyPass}
+                        onChange={(e) => setLegacyPass(e.target.value)}
+                      />
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      id="claim-legacy"
+                      disabled={claiming || (legacy.requiresPassphrase && !legacyPass.trim())}
+                      onClick={() => void claimLegacy()}
+                    >
+                      {claiming ? 'Claiming…' : 'Claim into my account'}
+                    </button>
+                  </div>
+                </div>
               )}
             </>
           ) : (
