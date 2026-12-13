@@ -273,18 +273,38 @@ function coreToUnified(ex: Exercise, lang: Language): UnifiedExercise {
   }
 }
 
+/** The 8 core guide exercises that have exact 1-to-1 banded equivalents in RepDB. */
+export const REPLACED_CORE_TO_REPDB: Record<number, string> = {
+  3: 'banded-push-up',
+  5: 'band-pull-apart',
+  7: 'banded-overhead-press',
+  16: 'banded-squat',
+  18: 'banded-romanian-deadlift',
+  19: 'banded-glute-bridge',
+  20: 'banded-lateral-walk',
+  22: 'banded-pallof-press',
+}
+
+export const CORE_COUNT = EXERCISES.length - Object.keys(REPLACED_CORE_TO_REPDB).length
+
+export function canonicalExerciseId(id: ExerciseId): ExerciseId {
+  if (typeof id === 'number' && REPLACED_CORE_TO_REPDB[id]) return REPLACED_CORE_TO_REPDB[id]
+  return id
+}
+
 export function getAnyExercise(id: ExerciseId, lang: Language = 'en'): UnifiedExercise {
-  if (typeof id === 'number') {
-    return coreToUnified(getExercise(id), lang)
+  const canon = canonicalExerciseId(id)
+  if (typeof canon === 'number') {
+    return coreToUnified(getExercise(canon), lang)
   }
-  const found = byId.get(id)
+  const found = byId.get(canon)
   if (found) return repdbToUnified(found, lang)
   void loadCatalog()
   return {
-    id,
+    id: canon,
     isCore: false,
-    name: id.replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase()),
-    searchText: id.toLowerCase(),
+    name: canon.replace(/-/g, ' ').replace(/\b\w/g, (ch) => ch.toUpperCase()),
+    searchText: canon.toLowerCase(),
     group: 'Core',
     category: 'strength',
     equipmentSlug: 'bodyweight',
@@ -299,12 +319,12 @@ export function getAnyExercise(id: ExerciseId, lang: Language = 'en'): UnifiedEx
     needsAnchor: false,
     isNew: false,
     met: 4.0,
-    images: [`${REPDB_BASE}images/flat/${id}-start.webp`],
+    images: [`${REPDB_BASE}images/flat/${canon}-start.webp`],
   }
 }
 
 export function allCoreUnified(lang: Language): UnifiedExercise[] {
-  return EXERCISES.map((ex) => coreToUnified(ex, lang))
+  return EXERCISES.filter((ex) => !REPLACED_CORE_TO_REPDB[ex.id]).map((ex) => coreToUnified(ex, lang))
 }
 
 export function allCatalogUnified(items: RepDbExercise[], lang: Language): UnifiedExercise[] {
@@ -312,13 +332,14 @@ export function allCatalogUnified(items: RepDbExercise[], lang: Language): Unifi
 }
 
 export function exerciseThumb(id: ExerciseId): string {
-  if (typeof id === 'number') return exerciseImage(id)
-  const found = byId.get(id)
+  const canon = canonicalExerciseId(id)
+  if (typeof canon === 'number') return exerciseImage(canon)
+  const found = byId.get(canon)
   if (found) {
     const imgs = flatImagesFor(found)
     if (imgs[0]) return imgs[0]
   }
-  return `${REPDB_BASE}images/flat/${id}-start.webp`
+  return `${REPDB_BASE}images/flat/${canon}-start.webp`
 }
 
 /** Standard MET calorie estimate: kcal = MET × bodyWeightKg × hours (default 70 kg). */

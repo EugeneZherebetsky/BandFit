@@ -1,4 +1,4 @@
-import { estimateExerciseKcal, formatSlugL, getAnyExercise, muscleIconUrl, useCatalog } from '../data/catalog'
+import { canonicalExerciseId, estimateExerciseKcal, formatSlugL, getAnyExercise, muscleIconUrl, useCatalog } from '../data/catalog'
 import { WORKOUTS } from '../data/program'
 import {
   anchorNoteL,
@@ -19,20 +19,22 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
   const { sessions, settings } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
-  const ex = getAnyExercise(id, lang)
+  const canonId = canonicalExerciseId(id)
+  const ex = getAnyExercise(canonId, lang)
   const groupTitle = localizeGroup(ex.group, lang, ex.group, '').title
-  const history = historyFor(sessions, id)
-  const last = lastLogFor(sessions, id)
-  const note = anchorNoteL(id, settings, lang)
+  const history = historyFor(sessions, canonId)
+  const last = lastLogFor(sessions, canonId)
+  const note = anchorNoteL(canonId, settings, lang)
 
-  const usedIn =
-    typeof id === 'number'
-      ? (['A', 'B'] as const).flatMap((w) =>
-          WORKOUTS[w].slots
-            .filter((s) => s.exerciseId === id || s.swaps?.includes(id))
-            .map((s) => ({ w, s, swap: s.exerciseId !== id })),
-        )
-      : []
+  const usedIn = (['A', 'B'] as const).flatMap((w) =>
+    WORKOUTS[w].slots
+      .filter(
+        (s) =>
+          canonicalExerciseId(s.exerciseId) === canonId ||
+          s.swaps?.some((sw) => canonicalExerciseId(sw) === canonId),
+      )
+      .map((s) => ({ w, s, swap: canonicalExerciseId(s.exerciseId) !== canonId })),
+  )
 
   const eyebrow = ex.isCore ? `#${ex.id} · ${groupTitle}` : `${ex.bandLabel} · ${groupTitle}`
   const kcal10 = estimateExerciseKcal(ex.met, 10)
@@ -205,10 +207,16 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
           <div className="card card-pad stack">
             {history.length > 1 && (
               <>
-                <div className="tiny muted">{t('Total reps per session', 'Всего повторов за тренировку')}</div>
+                <div className="tiny muted">
+                  {last?.log.timed
+                    ? t('Total hold time per session (s)', 'Общее время удержания (с)')
+                    : t('Total reps per session', 'Всего повторов за тренировку')}
+                </div>
                 <LineChart
                   values={history.map((h) => h.totalReps)}
-                  labels={history.map((h) => `${fmtDateL(h.at, lang)}: ${h.totalReps} ${t('reps', 'повт.')}`)}
+                  labels={history.map(
+                    (h) => `${fmtDateL(h.at, lang)}: ${h.totalReps} ${last?.log.timed ? t('s', 'с') : t('reps', 'повт.')}`,
+                  )}
                 />
               </>
             )}
@@ -227,7 +235,7 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
                             {t('Set', 'Подход')} {i + 1}
                           </td>
                           <td className="num">
-                            <b>{s.reps}</b> {t('reps', 'повт.')} · {formatLoadL(s, lang)}
+                            <b>{s.reps}</b> {last.log.timed ? t('s', 'с') : t('reps', 'повт.')} · {formatLoadL(s, lang)}
                           </td>
                         </tr>
                       ))}

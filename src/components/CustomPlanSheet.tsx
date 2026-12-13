@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  CORE_COUNT,
   allCatalogUnified,
   allCoreUnified,
   exerciseThumb,
@@ -9,6 +10,7 @@ import {
 } from '../data/catalog'
 import { MUSCLE_GROUPS } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
+import { PLAN_PRESETS } from '../data/presets'
 import { WORKOUTS } from '../data/program'
 import { bandLabelL, localizeGroup, pluralExercises, unitLabel, useI18n } from '../lib/i18n'
 import { estimateCustomMinutes } from '../lib/progress'
@@ -51,13 +53,15 @@ function defaultItemFor(exerciseId: ExerciseId): CustomPlanItem {
   }
   const preferWeight = WEIGHTED_EQUIPMENT.has(ex.equipmentSlug)
   const preferBodyweight = !ex.isCore && ex.equipmentSlug === 'bodyweight'
+  const isTimed = !ex.isCore && ex.forceType === 'static'
   return {
     exerciseId,
-    sets: 3,
-    repMin: 10,
-    repMax: 15,
+    sets: isTimed && ex.category === 'stretching' ? 2 : 3,
+    repMin: isTimed ? 30 : 10,
+    repMax: isTimed ? 45 : 15,
+    ...(isTimed ? { timed: true } : {}),
     per: ex.unilateral ? 'side' : '',
-    rest: 60,
+    rest: isTimed ? 30 : 60,
     loadType: preferBodyweight ? 'bodyweight' : preferWeight ? 'weight' : 'band',
     ...(preferBodyweight ? {} : { band: ex.band }),
     ...(preferWeight ? { weight: 10 } : {}),
@@ -208,7 +212,7 @@ export function CustomPlanSheet({
       {!initial && (
         <div className="row wrap" style={{ gap: 8 }}>
           <span className="tiny muted" style={{ width: '100%' }}>
-            {t('Quick start from a standard workout:', 'Быстрый старт на основе стандартной:')}
+            {t('Quick start from a preset template:', 'Быстрый старт из готового шаблона:')}
           </span>
           <button
             type="button"
@@ -217,10 +221,11 @@ export function CustomPlanSheet({
             id="plan-copy-a"
             onClick={() => {
               setItems(itemsFromWorkout('A'))
-              if (!name.trim()) setName(t('Custom Workout A', 'Своя тренировка A'))
+              setName(t('Custom Workout A', 'Своя тренировка A'))
+              setNotes('')
             }}
           >
-            {t('Copy Workout A', 'Взять тренировку A')}
+            {t('Workout A', 'Тренировка A')}
           </button>
           <button
             type="button"
@@ -229,11 +234,38 @@ export function CustomPlanSheet({
             id="plan-copy-b"
             onClick={() => {
               setItems(itemsFromWorkout('B'))
-              if (!name.trim()) setName(t('Custom Workout B', 'Своя тренировка B'))
+              setName(t('Custom Workout B', 'Своя тренировка B'))
+              setNotes('')
             }}
           >
-            {t('Copy Workout B', 'Взять тренировку B')}
+            {t('Workout B', 'Тренировка B')}
           </button>
+          {PLAN_PRESETS.map((preset) => (
+            <button
+              key={preset.id}
+              type="button"
+              className="btn btn-ghost"
+              style={{ minHeight: 36, fontSize: '0.84rem', padding: '0 13px' }}
+              id={`plan-preset-${preset.id}`}
+              onClick={() => {
+                setItems(
+                  preset.items.map((item) => ({
+                    ...item,
+                    ...(item.loadType === 'weight' && item.weight !== undefined
+                      ? {
+                          weight: convertWeight(item.weight, 'kg', settings.weightUnit),
+                          weightUnit: settings.weightUnit,
+                        }
+                      : {}),
+                  })),
+                )
+                setName(lang === 'ru' ? preset.nameRu : preset.nameEn)
+                setNotes(lang === 'ru' ? preset.notesRu : preset.notesEn)
+              }}
+            >
+              {lang === 'ru' ? preset.nameRu : preset.nameEn}
+            </button>
+          ))}
           {items.length > 0 && (
             <button
               type="button"
@@ -323,14 +355,39 @@ export function CustomPlanSheet({
                       </select>
                     </label>
                     <label className="plan-ctrl">
-                      <span>{t('Reps', 'Повторы')}</span>
+                      <span className="row between" style={{ gap: 4 }}>
+                        <span>{item.timed ? t('Hold (s)', 'Сек.') : t('Reps', 'Повторы')}</span>
+                        <button
+                          type="button"
+                          style={{
+                            border: 0,
+                            background: 'none',
+                            padding: 0,
+                            fontSize: '0.72rem',
+                            color: 'var(--accent)',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                          onClick={(e) => {
+                            e.preventDefault()
+                            const nextTimed = !item.timed
+                            updateItem(i, {
+                              timed: nextTimed || undefined,
+                              repMin: nextTimed ? 30 : 10,
+                              repMax: nextTimed ? 45 : 15,
+                            })
+                          }}
+                        >
+                          {item.timed ? t('→ reps', '→ повт.') : t('→ sec', '→ сек.')}
+                        </button>
+                      </span>
                       <div className="row" style={{ gap: 4 }}>
                         <input
                           type="number"
                           min={1}
-                          max={100}
+                          max={item.timed ? 600 : 100}
                           className="input num"
-                          aria-label={t('Minimum reps', 'Минимум повторов')}
+                          aria-label={item.timed ? t('Minimum seconds', 'Минимум секунд') : t('Minimum reps', 'Минимум повторов')}
                           value={item.repMin}
                           onChange={(e) => updateItem(i, { repMin: Math.max(1, Number(e.target.value) || 1) })}
                         />
@@ -338,9 +395,9 @@ export function CustomPlanSheet({
                         <input
                           type="number"
                           min={item.repMin}
-                          max={100}
+                          max={item.timed ? 600 : 100}
                           className="input num"
-                          aria-label={t('Maximum reps', 'Максимум повторов')}
+                          aria-label={item.timed ? t('Maximum seconds', 'Максимум секунд') : t('Maximum reps', 'Максимум повторов')}
                           value={item.repMax}
                           onChange={(e) => updateItem(i, { repMax: Math.max(item.repMin, Number(e.target.value) || item.repMin) })}
                         />
@@ -476,7 +533,7 @@ export function CustomPlanSheet({
           {(
             [
               ['all', t('All', 'Все')],
-              ['core', t('Core (24)', 'Базовые (24)')],
+              ['core', t(`Core (${CORE_COUNT})`, `Базовые (${CORE_COUNT})`)],
               ['bodyweight', t('Bodyweight', 'Свой вес')],
               ['bands', t('Bands', 'Ленты')],
               ['dumbbell', t('Dumbbell', 'Гантели')],
@@ -510,7 +567,7 @@ export function CustomPlanSheet({
           }}
         >
           <option value="all">{t('All equipment (64+)', 'Всё оборудование (64+)')}</option>
-          <option value="core">{t('Core BandFit Guide (24)', 'Базовый гид BandFit (24)')}</option>
+          <option value="core">{t(`Core BandFit Guide (${CORE_COUNT})`, `Базовый гид BandFit (${CORE_COUNT})`)}</option>
           {equipmentOptions.map(([slug, n]) => (
             <option key={slug} value={slug}>
               {formatSlugL(slug, lang)} ({n})

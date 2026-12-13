@@ -100,7 +100,8 @@ export function RestScreen({
               </div>
               <div style={{ fontWeight: 750, lineHeight: 1.25 }}>{nextEx.name}</div>
               <div className="small" style={{ color: 'hsl(220 18% 72%)' }}>
-                {repsLabelL(nextSlot, lang)} {t('reps', 'повт.')}
+                {repsLabelL(nextSlot, lang)}
+                {nextSlot.timed ? '' : ` ${t('reps', 'повт.')}`}
               </div>
             </div>
           </div>

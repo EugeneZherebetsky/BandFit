@@ -41,12 +41,17 @@ function toExerciseLog(v: unknown): ExerciseLog | null {
   if (!isObj(v) || typeof v.slotId !== 'string' || !isExerciseId(v.exerciseId) || !Array.isArray(v.sets)) return null
   const sets = v.sets.map(toSet)
   if (!sets.length || sets.some((s) => s === null)) return null
-  return { slotId: v.slotId, exerciseId: v.exerciseId, sets: sets as SetLog[] }
+  return {
+    slotId: v.slotId,
+    exerciseId: v.exerciseId,
+    ...(v.timed === true ? { timed: true } : {}),
+    sets: sets as SetLog[],
+  }
 }
 
 function toPlanItem(v: unknown): CustomPlanItem | null {
   if (!isObj(v) || !isExerciseId(v.exerciseId)) return null
-  if (!isInt(v.sets, 1, 10) || !isInt(v.repMin, 1, 200) || !isInt(v.repMax, 1, 200) || !isInt(v.rest, 0, 600)) return null
+  if (!isInt(v.sets, 1, 10) || !isInt(v.repMin, 1, 600) || !isInt(v.repMax, 1, 600) || !isInt(v.rest, 0, 600)) return null
   const per = v.per === 'side' || v.per === 'leg' ? v.per : ''
   const loadType =
     v.loadType === 'weight' || v.loadType === 'band' || v.loadType === 'bodyweight' ? v.loadType : undefined
@@ -61,6 +66,7 @@ function toPlanItem(v: unknown): CustomPlanItem | null {
     sets: v.sets,
     repMin: v.repMin,
     repMax: Math.max(v.repMin, v.repMax),
+    ...(v.timed === true ? { timed: true } : {}),
     per,
     rest: v.rest,
     ...(loadType ? { loadType } : {}),
@@ -149,7 +155,7 @@ export function cleanSettings(v: unknown): Settings {
   if (v.lang === 'en' || v.lang === 'ru') out.lang = v.lang
   if (v.theme === 'light' || v.theme === 'dark' || v.theme === 'system') out.theme = v.theme
   if (isObj(v.swaps)) {
-    for (const [key, id] of Object.entries(v.swaps)) if (EXERCISE_IDS.has(id as number)) out.swaps[key] = id as number
+    for (const [key, id] of Object.entries(v.swaps)) if (isExerciseId(id)) out.swaps[key] = id
   }
   return out
 }

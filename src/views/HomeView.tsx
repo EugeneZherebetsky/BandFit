@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { exerciseImage, getExercise } from '../data/exercises'
+import { exerciseThumb, getAnyExercise, useCatalog } from '../data/catalog'
 import { WEEK_DAYS_RU } from '../data/exercises.ru'
 import { WEEK_PLAN, WORKOUTS } from '../data/program'
 import { AuthSheet } from '../components/AuthSheet'
@@ -9,7 +9,6 @@ import { Icon } from '../components/Icon'
 import { WorkoutPreview } from '../components/WorkoutPreview'
 import {
   fmtDurationL,
-  localizeExercise,
   localizePhase,
   pluralExercises,
   useI18n,
@@ -30,7 +29,7 @@ import {
 import { elapsedMs } from '../lib/session'
 import { useStore } from '../lib/store'
 import { fmtClock, useNow } from '../lib/timer'
-import type { CustomPlan, SessionKind, WorkoutId } from '../lib/types'
+import type { CustomPlan, ExerciseId, SessionKind, WorkoutId } from '../lib/types'
 
 export function HomeView({
   onStart,
@@ -45,9 +44,10 @@ export function HomeView({
 }) {
   const { user, authLoading, settings, sessions, customPlans, active, savePlan, deletePlan } = useStore()
   const { lang, t } = useI18n()
+  useCatalog()
   const [selected, setSelected] = useState<WorkoutId | null>(null)
   const [preview, setPreview] = useState<WorkoutId | null>(null)
-  const [detail, setDetail] = useState<number | null>(null)
+  const [detail, setDetail] = useState<ExerciseId | null>(null)
   const [editingPlan, setEditingPlan] = useState<CustomPlan | 'new' | null>(null)
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null)
   const [today] = useState(() => new Date())
@@ -188,7 +188,7 @@ export function HomeView({
 
         <div className="hero-strip" aria-hidden="true">
           {previewIds.map((id) => (
-            <img key={id} src={exerciseImage(id)} alt="" loading="lazy" />
+            <img key={String(id)} src={exerciseThumb(id)} alt="" loading="lazy" />
           ))}
         </div>
 
@@ -429,7 +429,7 @@ export function HomeView({
                     style={{ minHeight: 0, padding: 0, textDecoration: 'underline', fontSize: 'inherit' }}
                     onClick={() => setDetail(h.exerciseId)}
                   >
-                    {localizeExercise(getExercise(h.exerciseId), lang).name}
+                    {getAnyExercise(h.exerciseId, lang).name}
                   </button>
                 </span>
               ))}

@@ -53,6 +53,8 @@ export type ExerciseId = number | string
 export interface ExerciseLog {
   slotId: string
   exerciseId: ExerciseId
+  /** When true, SetLog.reps stores hold duration in seconds instead of repetitions. */
+  timed?: boolean
   sets: SetLog[]
 }
 
@@ -61,6 +63,8 @@ export interface CustomPlanItem {
   sets: number
   repMin: number
   repMax: number
+  /** When true, repMin/repMax represent hold duration in seconds instead of repetitions. */
+  timed?: boolean
   per: '' | 'side' | 'leg'
   /** Rest in seconds (0 = superset straight into next exercise). */
   rest: number
@@ -118,7 +122,7 @@ export interface Settings {
   /** Color theme preference. */
   theme: Theme
   /** slotKey (e.g. "A-2") → exercise id chosen from the swap-ins. */
-  swaps: Record<string, number>
+  swaps: Record<string, ExerciseId>
   showSafetyCheck: boolean
 }
 

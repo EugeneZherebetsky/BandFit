@@ -86,16 +86,17 @@ export function formatLoadL(set: Pick<SetLog, 'loadType' | 'band' | 'weight' | '
   return bandLabelL(set.band, lang)
 }
 
-export function repsLabelL(slot: Pick<Slot, 'repMin' | 'repMax' | 'per'>, lang: Language): string {
+export function repsLabelL(slot: Pick<Slot, 'repMin' | 'repMax' | 'per' | 'timed'>, lang: Language): string {
   const r = slot.repMin === slot.repMax ? `${slot.repMin}` : `${slot.repMin}–${slot.repMax}`
-  if (!slot.per) return r
-  if (lang === 'ru') return `${r} / ${slot.per === 'side' ? 'сторону' : 'ногу'}`
-  return `${r} / ${slot.per}`
+  const base = slot.timed ? `${r} ${lang === 'ru' ? 'с' : 's'}` : r
+  if (!slot.per) return base
+  if (lang === 'ru') return `${base} / ${slot.per === 'side' ? 'сторону' : 'ногу'}`
+  return `${base} / ${slot.per}`
 }
 
 export function anchorNoteL(exerciseId: number | string, settings: Settings, lang: Language): string | null {
-  if (settings.hasDoorAnchor || typeof exerciseId !== 'number') return null
-  if (exerciseId === 22) {
+  if (settings.hasDoorAnchor) return null
+  if (exerciseId === 22 || exerciseId === 'banded-pallof-press') {
     return lang === 'ru'
       ? 'Без якоря: оберните ленту вокруг прочной опоры или тяжёлой ножки стола.'
       : 'No anchor: loop the band around a sturdy post or a heavy table leg.'

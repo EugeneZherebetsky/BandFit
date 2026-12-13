@@ -1,5 +1,4 @@
 import { getAnyExercise } from '../data/catalog'
-import { getExercise } from '../data/exercises'
 import { WORKOUTS, toBlocks } from '../data/program'
 import type { Slot } from '../data/program'
 import { isRecoverWeek, lastLogFor, resolveExercise, setsFor, weekInfo } from './progress'
@@ -70,7 +69,7 @@ export function createSession(
     // don't compound session after session or carry over into the next cycle.
     const last = lastLogFor(sessions, exerciseId, { skipRecover: true }) ?? lastLogFor(sessions, exerciseId)
     const lastWasRecover = !!last && isRecoverWeek(last.session.week)
-    const ex = getExercise(exerciseId)
+    const ex = getAnyExercise(exerciseId)
     // Recover week: suggest one band lighter than in normal training (once, not per session).
     const lighter = info.phase.id === 'recover' && !lastWasRecover
     return {
@@ -125,6 +124,7 @@ export function createCustomSession(
       maxSets: item.sets,
       repMin: item.repMin,
       repMax: item.repMax,
+      ...(item.timed ? { timed: true } : {}),
       per: item.per,
       rest: item.rest,
     }
@@ -136,6 +136,7 @@ export function createCustomSession(
     return {
       slotId: slot.label,
       exerciseId: slot.exerciseId,
+      ...(slot.timed ? { timed: true } : {}),
       sets: Array.from({ length: slot.maxSets }, (_, k) => {
         const prev = last?.log.sets[Math.min(k, last.log.sets.length - 1)]
         const inferredLoadType =

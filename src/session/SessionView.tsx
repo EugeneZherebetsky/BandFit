@@ -476,11 +476,14 @@ function MainStep({
   const maxed = last ? hitTopOfRange(last.log, slot.repMax) : false
   const note = anchorNoteL(ex.id, settings, lang)
   const restLabel = slot.rest ? `${Math.max(10, slot.rest + settings.restOffset)} ${t('s', 'с')}` : t('Straight on', 'Без паузы')
+  const isTimed = !!slot.timed
   const unit = slot.per
     ? lang === 'ru'
-      ? `повт. / ${slot.per === 'side' ? 'сторону' : 'ногу'}`
-      : `reps / ${slot.per}`
-    : t('reps', 'повт.')
+      ? `${isTimed ? 'сек.' : 'повт.'} / ${slot.per === 'side' ? 'сторону' : 'ногу'}`
+      : `${isTimed ? 'sec' : 'reps'} / ${slot.per}`
+    : isTimed
+      ? t('sec', 'сек.')
+      : t('reps', 'повт.')
   const loadMode: LoadType = set.loadType ?? (typeof set.weight === 'number' && set.weight > 0 ? 'weight' : 'band')
   const weightUnit = set.weightUnit ?? settings.weightUnit
   const weightStep = weightUnit === 'kg' ? 2.5 : 5
@@ -569,14 +572,25 @@ function MainStep({
 
       <div className="stack">
         <div className="row between">
-          <span className="label">{t('Reps done', 'Выполнено повторов')}</span>
+          <span className="label">{isTimed ? t('Hold time', 'Время удержания') : t('Reps done', 'Выполнено повторов')}</span>
           {last && (
             <span className="tiny muted">
-              {t('Last:', 'Прошлый раз:')} {last.log.sets.filter((x) => x.done).map((x) => x.reps).join(', ')} · {formatLoadL(last.log.sets[0], lang)}
+              {t('Last:', 'Прошлый раз:')}{' '}
+              {last.log.sets
+                .filter((x) => x.done)
+                .map((x) => (isTimed ? `${x.reps}${t('s', 'с')}` : String(x.reps)))
+                .join(', ')}{' '}
+              · {formatLoadL(last.log.sets[0], lang)}
             </span>
           )}
         </div>
-        <Stepper value={set.reps} onChange={(v) => onField({ reps: v })} unit={unit} />
+        <Stepper
+          value={set.reps}
+          onChange={(v) => onField({ reps: v })}
+          unit={unit}
+          max={isTimed ? 600 : 99}
+          step={isTimed ? 5 : 1}
+        />
       </div>
 
       <div className="stack">
@@ -707,7 +721,10 @@ function FinishSummary({
   setNotes: (v: string) => void
 }) {
   const t = (en: string, ru: string) => (lang === 'ru' ? ru : en)
-  const reps = s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0), 0)
+  const reps = s.exercises.reduce(
+    (a, e) => (e.timed ? a : a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0)),
+    0,
+  )
   const durSec = elapsedMs(s, now) / 1000
   const kcal = estimateSessionCalories(s.exercises, durSec)
   const levelUps = s.exercises

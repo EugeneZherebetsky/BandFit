@@ -1,7 +1,8 @@
+import { canonicalExerciseId } from '../data/catalog'
 import { getExercise } from '../data/exercises'
 import { PHASES, WORKOUTS, slotKey, toBlocks } from '../data/program'
 import type { Phase, PhaseId, Slot } from '../data/program'
-import type { ExerciseLog, Session, Settings, WorkoutId } from './types'
+import type { ExerciseId, ExerciseLog, Session, Settings, WorkoutId } from './types'
 
 const DAY = 86_400_000
 
@@ -72,17 +73,22 @@ export function setsFor(slot: Slot, phase: PhaseId): number {
 }
 
 /** Exercise actually performed in a slot, honoring swaps and the door-anchor setting. */
-export function resolveExercise(workout: WorkoutId, slot: Slot, settings: Settings): number {
+export function resolveExercise(workout: WorkoutId, slot: Slot, settings: Settings): ExerciseId {
   const chosen = settings.swaps[slotKey(workout, slot)]
-  let id = chosen && slot.swaps?.includes(chosen) ? chosen : typeof slot.exerciseId === 'number' ? slot.exerciseId : 1
-  if (!settings.hasDoorAnchor && id === 9) id = 5
+  const chosenCanon = chosen !== undefined ? canonicalExerciseId(chosen) : undefined
+  let id: ExerciseId =
+    chosenCanon !== undefined && slot.swaps?.some((s) => canonicalExerciseId(s) === chosenCanon)
+      ? chosenCanon
+      : canonicalExerciseId(slot.exerciseId)
+  if (!settings.hasDoorAnchor && id === 9) id = 'band-pull-apart'
   return id
 }
 
-export function anchorNote(exerciseId: number | string, settings: Settings): string | null {
-  if (settings.hasDoorAnchor || typeof exerciseId !== 'number') return null
-  if (exerciseId === 22) return 'No anchor: loop the band around a sturdy post or a heavy table leg.'
-  if (exerciseId === 24) return 'No anchor: do it without the band.'
+export function anchorNote(exerciseId: ExerciseId, settings: Settings): string | null {
+  if (settings.hasDoorAnchor) return null
+  const canon = canonicalExerciseId(exerciseId)
+  if (canon === 'banded-pallof-press') return 'No anchor: loop the band around a sturdy post or a heavy table leg.'
+  if (canon === 24) return 'No anchor: do it without the band.'
   return null
 }
 
@@ -96,23 +102,25 @@ export function nextWorkout(sessions: Session[]): WorkoutId {
 
 export function lastLogFor(
   sessions: Session[],
-  exerciseId: number | string,
+  exerciseId: ExerciseId,
   opts: { skipRecover?: boolean } = {},
 ): { log: ExerciseLog; session: Session } | null {
+  const target = canonicalExerciseId(exerciseId)
   for (let i = sessions.length - 1; i >= 0; i--) {
     const s = sessions[i]
     if (opts.skipRecover && isRecoverWeek(s.week)) continue
-    const log = s.exercises.find((e) => e.exerciseId === exerciseId && e.sets.some((x) => x.done))
+    const log = s.exercises.find((e) => canonicalExerciseId(e.exerciseId) === target && e.sets.some((x) => x.done))
     if (log) return { log, session: s }
   }
   return null
 }
 
-export function historyFor(sessions: Session[], exerciseId: number | string) {
+export function historyFor(sessions: Session[], exerciseId: ExerciseId) {
+  const target = canonicalExerciseId(exerciseId)
   const points: { at: number; totalReps: number; bestReps: number; band: number; sets: number }[] = []
   for (const s of sessions) {
     for (const e of s.exercises) {
-      if (e.exerciseId !== exerciseId) continue
+      if (canonicalExerciseId(e.exerciseId) !== target) continue
       const done = e.sets.filter((x) => x.done)
       if (!done.length) continue
       points.push({
@@ -129,13 +137,14 @@ export function historyFor(sessions: Session[], exerciseId: number | string) {
 
 /** The guide: "Once you hit the top of the rep range on every set, make it harder." */
 export function hitTopOfRange(log: ExerciseLog, repMax: number): boolean {
+  if (log.timed) return false
   const done = log.sets.filter((s) => s.done)
   return done.length >= 2 && done.length === log.sets.length && done.every((s) => s.reps >= repMax)
 }
 
 export interface ProgressHint {
   slot: Slot
-  exerciseId: number
+  exerciseId: ExerciseId
   workout: WorkoutId
 }
 
@@ -170,7 +179,10 @@ export function weekStreak(sessions: Session[], goal = 3, now = new Date()): num
 }
 
 export function totalReps(s: Session): number {
-  return s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0), 0)
+  return s.exercises.reduce(
+    (a, e) => (e.timed ? a : a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0)),
+    0,
+  )
 }
 
 export function doneSets(s: Session): number {
