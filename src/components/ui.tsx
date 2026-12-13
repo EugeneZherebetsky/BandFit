@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import type { ReactNode } from 'react'
+import { bandLabelL, bandShortL, useI18n } from '../lib/i18n'
 import { BAND_LEVELS } from '../lib/types'
 import type { BandLevel } from '../lib/types'
 import { Icon } from './Icon'
@@ -17,6 +18,7 @@ export function Sheet({
   children: ReactNode
   id?: string
 }) {
+  const { t } = useI18n()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
     window.addEventListener('keydown', onKey)
@@ -36,7 +38,7 @@ export function Sheet({
             {eyebrow && <div className="eyebrow">{eyebrow}</div>}
             <h2>{title}</h2>
           </div>
-          <button className="btn btn-quiet btn-icon" onClick={onClose} aria-label="Close" id="sheet-close">
+          <button className="btn btn-quiet btn-icon" onClick={onClose} aria-label={t('Close', 'Закрыть')} id="sheet-close">
             <Icon name="x" />
           </button>
         </div>
@@ -71,19 +73,20 @@ export function Switch({
 }
 
 export function BandPicker({ value, onChange }: { value: BandLevel; onChange: (b: BandLevel) => void }) {
+  const { lang, t } = useI18n()
   return (
-    <div className="band-picker" role="group" aria-label="Band strength">
+    <div className="band-picker" role="group" aria-label={t('Band strength', 'Жёсткость ленты')}>
       {BAND_LEVELS.map((b) => (
         <button
           key={b.level}
           type="button"
           id={`band-${b.level}`}
           aria-pressed={value === b.level}
-          title={b.label}
+          title={bandLabelL(b.level, lang)}
           onClick={() => onChange(b.level)}
         >
           <i style={{ width: `${10 + b.level * 4}px`, height: `${3 + b.level}px` }} />
-          {b.short}
+          {bandShortL(b.level, lang)}
         </button>
       ))}
     </div>
@@ -103,16 +106,17 @@ export function Stepper({
   min?: number
   max?: number
 }) {
+  const { t } = useI18n()
   return (
     <div className="stepper">
-      <button type="button" id="reps-minus" aria-label="Fewer reps" onClick={() => onChange(Math.max(min, value - 1))}>
+      <button type="button" id="reps-minus" aria-label={t('Fewer reps', 'Меньше повторов')} onClick={() => onChange(Math.max(min, value - 1))}>
         <Icon name="minus" />
       </button>
       <div className="stepper-value" aria-live="polite">
         <b className="num">{value}</b>
         <span>{unit}</span>
       </div>
-      <button type="button" id="reps-plus" aria-label="More reps" onClick={() => onChange(Math.min(max, value + 1))}>
+      <button type="button" id="reps-plus" aria-label={t('More reps', 'Больше повторов')} onClick={() => onChange(Math.min(max, value + 1))}>
         <Icon name="plus" />
       </button>
     </div>

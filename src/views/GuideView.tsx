@@ -1,41 +1,63 @@
+import {
+  COOL_DOWN_RU,
+  EQUIPMENT_RU,
+  HARDER_STEPS_RU,
+  SAFETY_RU,
+  SWAP_TABLE_RU,
+  WARM_UP_RU,
+} from '../data/exercises.ru'
 import { COOL_DOWN, EQUIPMENT, HARDER_STEPS, PHASES, SAFETY, SWAP_TABLE, WARM_UP } from '../data/program'
 import { Icon } from '../components/Icon'
+import { localizePhase, useI18n } from '../lib/i18n'
 import { weekInfo } from '../lib/progress'
 import { useStore } from '../lib/store'
 
 export function GuideView() {
   const { settings } = useStore()
+  const { lang, ru, t } = useI18n()
   const info = weekInfo(settings.programStart)
+
+  const equipment = ru ? EQUIPMENT_RU : EQUIPMENT
+  const harder = ru ? HARDER_STEPS_RU : HARDER_STEPS
+  const swaps = ru ? SWAP_TABLE_RU : SWAP_TABLE
+  const warmup = ru ? WARM_UP_RU : WARM_UP
+  const cooldown = ru ? COOL_DOWN_RU : COOL_DOWN
+  const safety = ru ? SAFETY_RU : SAFETY
 
   return (
     <div className="page" id="page-guide">
       <header className="page-head">
         <div>
-          <span className="eyebrow">Reference</span>
-          <h1>Training guide</h1>
-          <p>Everything from the Full-Body Resistance Band Workout guide.</p>
+          <span className="eyebrow">{t('Reference', 'Справочник')}</span>
+          <h1>{t('Training guide', 'Руководство')}</h1>
+          <p>{t('Everything from the Full-Body Resistance Band Workout guide.', 'Полное руководство по тренировкам всего тела с резиновой лентой.')}</p>
         </div>
       </header>
 
       <section className="card card-pad stack">
-        <h2>How bands work</h2>
+        <h2>{t('How bands work', 'Как работают ленты')}</h2>
         <p className="prose">
-          Free weights rely on gravity. A band’s tension grows as it stretches, so each rep is hardest at the end of the movement. Control both halves of every
-          rep: lift with intent, return over 2–3 seconds, and never let the band snap back.
+          {t(
+            'Free weights rely on gravity. A band’s tension grows as it stretches, so each rep is hardest at the end of the movement. Control both halves of every rep: lift with intent, return over 2–3 seconds, and never let the band snap back.',
+            'Свободные веса работают за счёт гравитации, а натяжение ленты растёт по мере растяжения — поэтому пик нагрузки приходится на конечную точку. Контролируйте обе фазы каждого повтора: работайте с усилием, возвращайтесь за 2–3 секунды и не давайте ленте резко стягиваться обратно.',
+          )}
         </p>
         <div className="callout callout-info">
           <Icon name="info" />
           <span>
-            <b>Reading the cards:</b> dark orange = main muscles worked · light orange = supporting muscles · circles 1 and 2 = start and finish · blue arrow =
-            direction · green line = the band.
+            <b>{t('Reading the cards:', 'Как читать карточки:')}</b>{' '}
+            {t(
+              'dark orange = main muscles worked · light orange = supporting muscles · circles 1 and 2 = start and finish · blue arrow = direction · green line = the band.',
+              'тёмно-оранжевый = основные мышцы · светло-оранжевый = вспомогательные · 1 и 2 = старт и финиш · синяя стрелка = направление движения · зелёная линия = лента.',
+            )}
           </span>
         </div>
       </section>
 
       <section className="section">
-        <h2>What you need</h2>
+        <h2>{t('What you need', 'Что понадобится')}</h2>
         <div className="card list">
-          {EQUIPMENT.map((item) => (
+          {equipment.map((item) => (
             <div className="list-item" key={item}>
               <Icon name="check" style={{ color: 'var(--band)', flex: 'none' }} />
               <span className="small">{item}</span>
@@ -45,26 +67,31 @@ export function GuideView() {
       </section>
 
       <section className="section">
-        <h2>8-week progression</h2>
+        <h2>{t('8-week progression', '8-недельная прогрессия')}</h2>
         <div className="card">
-          {Object.values(PHASES).map((p) => (
-            <div className="phase-tile" key={p.id} data-current={info.phase.id === p.id}>
-              <div>
-                <b>Wk {p.weeks}</b>
-                <div style={{ fontWeight: 800 }}>{p.name}</div>
+          {Object.values(PHASES).map((raw) => {
+            const p = localizePhase(raw, lang)
+            return (
+              <div className="phase-tile" key={p.id} data-current={info.phase.id === p.id}>
+                <div>
+                  <b>
+                    {t('Wk', 'Нед.')} {p.weeks}
+                  </b>
+                  <div style={{ fontWeight: 800 }}>{p.name}</div>
+                </div>
+                <p className="small" style={{ color: 'var(--ink-2)' }}>
+                  {p.what}
+                </p>
               </div>
-              <p className="small" style={{ color: 'var(--ink-2)' }}>
-                {p.what}
-              </p>
-            </div>
-          ))}
+            )
+          })}
         </div>
 
         <div className="card card-pad stack">
-          <h3>Making an exercise harder</h3>
-          <p className="tiny muted">From the smallest change to the biggest:</p>
+          <h3>{t('Making an exercise harder', 'Как усложнять упражнения')}</h3>
+          <p className="tiny muted">{t('From the smallest change to the biggest:', 'От самого мягкого шага к самому значительному:')}</p>
           <ol className="steps-list">
-            {HARDER_STEPS.map((s) => (
+            {harder.map((s) => (
               <li key={s.title}>
                 <span>
                   <b>{s.title}:</b> {s.text}
@@ -76,18 +103,18 @@ export function GuideView() {
       </section>
 
       <section className="section">
-        <h2>Swap-ins</h2>
+        <h2>{t('Swap-ins', 'Замены упражнений')}</h2>
         <div className="card" style={{ overflowX: 'auto' }}>
           <table className="table">
             <thead>
               <tr>
-                <th>Situation</th>
-                <th>Swap this</th>
-                <th>For this</th>
+                <th>{t('Situation', 'Ситуация')}</th>
+                <th>{t('Swap this', 'Что заменить')}</th>
+                <th>{t('For this', 'На что')}</th>
               </tr>
             </thead>
             <tbody>
-              {SWAP_TABLE.map((row, i) => (
+              {swaps.map((row, i) => (
                 <tr key={i}>
                   <td style={{ fontWeight: 650 }}>{row.situation}</td>
                   <td className="muted">{row.swap}</td>
@@ -100,12 +127,12 @@ export function GuideView() {
       </section>
 
       <section className="section">
-        <h2>Warm-up &amp; cool-down</h2>
+        <h2>{t('Warm-up & cool-down', 'Разминка и заминка')}</h2>
         <div className="card card-pad stack">
-          <h3>Warm-up · 5 min</h3>
+          <h3>{t('Warm-up · 5 min', 'Разминка · 5 мин')}</h3>
           <table className="set-table">
             <tbody>
-              {WARM_UP.map((x) => (
+              {warmup.map((x) => (
                 <tr key={x.name}>
                   <td>{x.name}</td>
                   <td className="muted num">{x.amount}</td>
@@ -115,10 +142,10 @@ export function GuideView() {
           </table>
         </div>
         <div className="card card-pad stack">
-          <h3>Cool-down · 5 min</h3>
+          <h3>{t('Cool-down · 5 min', 'Заминка · 5 мин')}</h3>
           <table className="set-table">
             <tbody>
-              {COOL_DOWN.map((x) => (
+              {cooldown.map((x) => (
                 <tr key={x.name}>
                   <td>{x.name}</td>
                   <td className="muted num">{x.amount}</td>
@@ -126,14 +153,16 @@ export function GuideView() {
               ))}
             </tbody>
           </table>
-          <p className="tiny muted">Ease into each stretch until you feel mild tension. It should never feel painful.</p>
+          <p className="tiny muted">
+            {t('Ease into each stretch until you feel mild tension. It should never feel painful.', 'Входите в растяжку плавно до лёгкого натяжения — боли быть не должно.')}
+          </p>
         </div>
       </section>
 
       <section className="section">
-        <h2>Form &amp; safety</h2>
+        <h2>{t('Form & safety', 'Техника и безопасность')}</h2>
         <div className="card list">
-          {SAFETY.map((rule) => (
+          {safety.map((rule) => (
             <div className="list-item" key={rule.title} style={{ alignItems: 'flex-start' }}>
               <Icon name="shield" style={{ color: 'var(--band)', flex: 'none', marginTop: 2 }} />
               <div>
@@ -146,8 +175,10 @@ export function GuideView() {
         <div className="callout callout-warn">
           <Icon name="alert" />
           <span>
-            A burning feeling in the muscle is normal. Sharp or joint pain is not: stop that exercise and use a swap-in. If you have an injury, a health
-            condition or are returning after a long break, check with a doctor or physiotherapist before starting.
+            {t(
+              'A burning feeling in the muscle is normal. Sharp or joint pain is not: stop that exercise and use a swap-in. If you have an injury, a health condition or are returning after a long break, check with a doctor or physiotherapist before starting.',
+              'Жжение в мышцах — это нормально. Острая боль или боль в суставах — нет: остановитесь и выберите замену. При травмах, хронических состояниях или долгом перерыве проконсультируйтесь с врачом или физиотерапевтом.',
+            )}
           </span>
         </div>
       </section>

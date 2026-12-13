@@ -3,42 +3,48 @@ import { EXERCISES, MUSCLE_GROUPS, exerciseImage } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
+import { localizeExercise, localizeGroup, useI18n } from '../lib/i18n'
 
 type Filter = 'All' | MuscleGroup | 'NoAnchor'
 
 export function LibraryView() {
+  const { lang, t } = useI18n()
   const [filter, setFilter] = useState<Filter>('All')
   const [query, setQuery] = useState('')
   const [detail, setDetail] = useState<number | null>(null)
 
+  const localized = useMemo(() => EXERCISES.map((e) => localizeExercise(e, lang)), [lang])
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return EXERCISES.filter((e) => {
+    return localized.filter((e) => {
       if (filter === 'NoAnchor' && e.needsAnchor) return false
       if (filter !== 'All' && filter !== 'NoAnchor' && e.group !== filter) return false
       if (!q) return true
+      const raw = EXERCISES.find((x) => x.id === e.id)
       return (
         e.name.toLowerCase().includes(q) ||
         e.focus.toLowerCase().includes(q) ||
-        e.group.toLowerCase().includes(q) ||
-        String(e.id) === q.replace('#', '')
+        (raw && raw.name.toLowerCase().includes(q)) ||
+        String(e.id) === q.replace('#', '').replace('№', '')
       )
     })
-  }, [filter, query])
+  }, [localized, filter, query])
 
   const grouped = useMemo(() => {
     return MUSCLE_GROUPS.map((g) => ({
       ...g,
+      ...localizeGroup(g.id, lang, g.title, g.subtitle),
       items: filtered.filter((e) => e.group === g.id),
     })).filter((g) => g.items.length > 0)
-  }, [filtered])
+  }, [filtered, lang])
 
   return (
     <div className="page" id="page-library">
       <header className="page-head">
         <div>
-          <span className="eyebrow">24 exercises</span>
-          <h1>Exercise library</h1>
+          <span className="eyebrow">{t('24 exercises', '24 упражнения')}</span>
+          <h1>{t('Exercise library', 'Каталог упражнений')}</h1>
         </div>
       </header>
 
@@ -48,28 +54,31 @@ export function LibraryView() {
           type="search"
           id="library-search"
           className="input"
-          placeholder="Search exercise, muscle or #number…"
+          placeholder={t('Search exercise, muscle or #number…', 'Поиск по названию, мышце или номеру…')}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
       </div>
 
-      <div className="chips" role="group" aria-label="Filter by muscle group">
+      <div className="chips" role="group" aria-label={t('Filter by muscle group', 'Фильтр по группе мышц')}>
         <button type="button" className="chip" aria-pressed={filter === 'All'} onClick={() => setFilter('All')}>
-          All (24)
+          {t('All (24)', 'Все (24)')}
         </button>
-        {MUSCLE_GROUPS.map((g) => (
-          <button
-            key={g.id}
-            type="button"
-            className="chip"
-            id={`filter-${g.id.toLowerCase()}`}
-            aria-pressed={filter === g.id}
-            onClick={() => setFilter(g.id)}
-          >
-            {g.title}
-          </button>
-        ))}
+        {MUSCLE_GROUPS.map((g) => {
+          const lg = localizeGroup(g.id, lang, g.title, g.subtitle)
+          return (
+            <button
+              key={g.id}
+              type="button"
+              className="chip"
+              id={`filter-${g.id.toLowerCase()}`}
+              aria-pressed={filter === g.id}
+              onClick={() => setFilter(g.id)}
+            >
+              {lg.title}
+            </button>
+          )
+        })}
         <button
           type="button"
           className="chip"
@@ -77,14 +86,14 @@ export function LibraryView() {
           aria-pressed={filter === 'NoAnchor'}
           onClick={() => setFilter('NoAnchor')}
         >
-          No door anchor
+          {t('No door anchor', 'Без якоря')}
         </button>
       </div>
 
       {grouped.length === 0 ? (
         <div className="card empty">
           <Icon name="search" />
-          <p>No exercises match “{query}”.</p>
+          <p>{t(`No exercises match “${query}”.`, `По запросу «${query}» ничего не найдено.`)}</p>
         </div>
       ) : (
         grouped.map((g) => (
@@ -113,10 +122,10 @@ export function LibraryView() {
                       <span className="tag tag-band">{ex.bandLabel}</span>
                       {ex.needsAnchor && (
                         <span className="tag tag-info">
-                          <Icon name="anchor" /> Anchor
+                          <Icon name="anchor" /> {t('Anchor', 'Якорь')}
                         </span>
                       )}
-                      {ex.isNew && <span className="tag tag-accent">New</span>}
+                      {ex.isNew && <span className="tag tag-accent">{t('New', 'Новое')}</span>}
                     </div>
                   </div>
                 </button>

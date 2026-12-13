@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import type { RoutineItem } from '../data/program'
 import { exerciseImage } from '../data/exercises'
 import { Icon } from '../components/Icon'
+import { useI18n } from '../lib/i18n'
 import { buzz, fmtClock, sounds } from '../lib/timer'
 import { useStore } from '../lib/store'
 
-/** Countdown for a timed warm-up / cool-down item. Runs twice for "/ side" holds. */
 function HoldTimer({ item, onDone, idPrefix }: { item: RoutineItem; onDone: () => void; idPrefix: string }) {
   const { settings } = useStore()
+  const { t } = useI18n()
   const seconds = item.seconds ?? 0
   const [run, setRun] = useState<{ endsAt: number; side: number; remaining: number } | null>(null)
   const lastSec = useRef<number | null>(null)
@@ -38,9 +39,9 @@ function HoldTimer({ item, onDone, idPrefix }: { item: RoutineItem; onDone: () =
 
   const label = run
     ? item.sides
-      ? `${run.side === 0 ? 'Side 1' : 'Side 2'} · ${fmtClock(Math.min(run.remaining, seconds))}`
+      ? `${run.side === 0 ? t('Side 1', 'Сторона 1') : t('Side 2', 'Сторона 2')} · ${fmtClock(Math.min(run.remaining, seconds))}`
       : fmtClock(run.remaining)
-    : `${seconds} s${item.sides ? ' × 2' : ''}`
+    : `${seconds} ${t('s', 'с')}${item.sides ? ' × 2' : ''}`
 
   return (
     <button
@@ -52,7 +53,7 @@ function HoldTimer({ item, onDone, idPrefix }: { item: RoutineItem; onDone: () =
         lastSec.current = null
         setRun(run ? null : { endsAt: Date.now() + seconds * 1000, side: 0, remaining: seconds })
       }}
-      aria-label={run ? 'Stop timer' : 'Start timer'}
+      aria-label={run ? t('Stop timer', 'Остановить таймер') : t('Start timer', 'Запустить таймер')}
     >
       <Icon name={run ? 'pause' : 'timer'} />
       {label}
@@ -73,6 +74,7 @@ export function Routine({
   idPrefix: string
   onOpenExercise: (id: number) => void
 }) {
+  const { t } = useI18n()
   return (
     <div className="card list">
       {items.map((item, i) => (
@@ -95,7 +97,7 @@ export function Routine({
             <div className="small muted">{item.amount}</div>
           </div>
           {item.exerciseId && (
-            <button type="button" className="btn btn-quiet btn-icon" onClick={() => onOpenExercise(item.exerciseId!)} aria-label="How to">
+            <button type="button" className="btn btn-quiet btn-icon" onClick={() => onOpenExercise(item.exerciseId!)} aria-label={t('How to', 'Техника')}>
               <img className="thumb" style={{ width: 44, height: 30 }} src={exerciseImage(item.exerciseId)} alt="" />
             </button>
           )}
