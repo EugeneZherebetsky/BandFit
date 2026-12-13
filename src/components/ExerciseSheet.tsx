@@ -1,4 +1,4 @@
-import { estimateExerciseKcal, formatSlug, getAnyExercise, muscleIconUrl, useCatalog } from '../data/catalog'
+import { estimateExerciseKcal, formatSlugL, getAnyExercise, muscleIconUrl, useCatalog } from '../data/catalog'
 import { WORKOUTS } from '../data/program'
 import {
   anchorNoteL,
@@ -11,18 +11,9 @@ import {
 } from '../lib/i18n'
 import { historyFor, lastLogFor } from '../lib/progress'
 import { useStore } from '../lib/store'
-import type { ExerciseId, Language } from '../lib/types'
+import type { ExerciseId } from '../lib/types'
 import { Icon } from './Icon'
 import { LineChart, Sheet } from './ui'
-
-function levelLabel(level: string, lang: Language): string {
-  if (lang === 'ru') {
-    if (level === 'beginner') return 'Начинающий'
-    if (level === 'intermediate') return 'Средний'
-    if (level === 'advanced' || level === 'expert') return 'Продвинутый'
-  }
-  return level.charAt(0).toUpperCase() + level.slice(1)
-}
 
 export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => void }) {
   const { sessions, settings } = useStore()
@@ -75,10 +66,10 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
         )}
         {ex.isNew && <span className="tag tag-accent">{t('New', 'Новое')}</span>}
         {ex.usage && <span className="tag">{ex.usage}</span>}
-        {ex.category && <span className="tag">{formatSlug(ex.category)}</span>}
-        {ex.difficulty && <span className="tag">{levelLabel(ex.difficulty, lang)}</span>}
-        {ex.mechanic && <span className="tag">{formatSlug(ex.mechanic)}</span>}
-        {ex.forceType && <span className="tag">{formatSlug(ex.forceType)}</span>}
+        {ex.category && <span className="tag">{formatSlugL(ex.category, lang)}</span>}
+        {ex.difficulty && <span className="tag">{formatSlugL(ex.difficulty, lang)}</span>}
+        {ex.mechanic && <span className="tag">{formatSlugL(ex.mechanic, lang)}</span>}
+        {ex.forceType && <span className="tag">{formatSlugL(ex.forceType, lang)}</span>}
         {ex.unilateral && <span className="tag">{t('Unilateral', 'Поочерёдно')}</span>}
         <span className="tag num" id="exercise-met">
           MET {ex.met.toFixed(1)} · ~{kcal10} {t('kcal / 10m', 'ккал / 10м')}
@@ -93,7 +84,7 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
         {ex.bodyPart && (
           <>
             <dt>{t('Body part', 'Зона')}</dt>
-            <dd>{formatSlug(ex.bodyPart)}</dd>
+            <dd>{formatSlugL(ex.bodyPart, lang)}</dd>
           </>
         )}
         {ex.focus && (
@@ -113,7 +104,7 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
               return (
                 <span className="muscle-chip muscle-primary" key={`p-${m}`}>
                   {icon && <img src={icon} alt="" className="meta-icon" loading="lazy" />}
-                  {formatSlug(m)}
+                  {formatSlugL(m, lang)}
                 </span>
               )
             })}
@@ -122,7 +113,7 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
               return (
                 <span className="muscle-chip" key={`s-${m}`}>
                   {icon && <img src={icon} alt="" className="meta-icon" loading="lazy" />}
-                  {formatSlug(m)}
+                  {formatSlugL(m, lang)}
                 </span>
               )
             })}

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { allCatalogUnified, allCoreUnified, formatSlug, useCatalog } from '../data/catalog'
+import { allCatalogUnified, allCoreUnified, formatSlugL, useCatalog } from '../data/catalog'
 import type { UnifiedExercise } from '../data/catalog'
 import { MUSCLE_GROUPS } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
@@ -159,7 +159,7 @@ export function LibraryView() {
           <option value="core">{t('Core BandFit Guide (24)', 'Базовый гид BandFit (24)')}</option>
           {equipmentOptions.map(([slug, n]) => (
             <option key={slug} value={slug}>
-              {formatSlug(slug)} ({n})
+              {formatSlugL(slug, lang)} ({n})
             </option>
           ))}
         </select>

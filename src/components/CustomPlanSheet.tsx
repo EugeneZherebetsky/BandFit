@@ -3,7 +3,7 @@ import {
   allCatalogUnified,
   allCoreUnified,
   exerciseThumb,
-  formatSlug,
+  formatSlugL,
   getAnyExercise,
   useCatalog,
 } from '../data/catalog'
@@ -502,7 +502,7 @@ export function CustomPlanSheet({
           <option value="core">{t('Core BandFit Guide (24)', 'Базовый гид BandFit (24)')}</option>
           {equipmentOptions.map(([slug, n]) => (
             <option key={slug} value={slug}>
-              {formatSlug(slug)} ({n})
+              {formatSlugL(slug, lang)} ({n})
             </option>
           ))}
         </select>

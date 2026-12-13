@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { REPDB_SLUGS_RU } from './catalog.ru'
 import { EXERCISES, exerciseImage, getExercise } from './exercises'
 import type { Exercise, MuscleGroup } from './exercises'
 import { localizeExercise } from '../lib/i18n'
@@ -52,6 +53,11 @@ export function formatSlug(slug: string): string {
   return slug
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (ch) => ch.toUpperCase())
+}
+
+export function formatSlugL(slug: string, lang: Language): string {
+  if (lang === 'ru' && REPDB_SLUGS_RU[slug]) return REPDB_SLUGS_RU[slug]
+  return formatSlug(slug)
 }
 
 function mapBodyPartToGroup(e: RepDbExercise): MuscleGroup {
@@ -178,32 +184,23 @@ function flatImagesFor(c: RepDbExercise): string[] {
 
 function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
   const eqSlug = c.equipment ?? 'bodyweight'
-  const eqLabel =
-    eqSlug === 'bodyweight'
-      ? lang === 'ru'
-        ? 'Собственный вес'
-        : 'Bodyweight'
-      : eqSlug === 'resistance_band'
-        ? lang === 'ru'
-          ? 'Резиновая лента'
-          : 'Resistance Band'
-        : eqSlug === 'loop_band'
-          ? lang === 'ru'
-            ? 'Петлевая лента'
-            : 'Loop Band'
-          : formatSlug(eqSlug)
-
+  const eqLabel = formatSlugL(eqSlug, lang)
   const prim = c.primary_muscles ?? []
   const sec = c.secondary_muscles ?? []
-  const focus = prim.map(formatSlug).join(', ')
+  const focus = prim.map((m) => formatSlugL(m, lang)).join(', ')
   const searchText = [
     c.name_en,
     eqSlug,
-    eqLabel,
+    formatSlug(eqSlug),
+    REPDB_SLUGS_RU[eqSlug] ?? '',
     c.body_part,
+    REPDB_SLUGS_RU[c.body_part] ?? '',
     c.category,
+    REPDB_SLUGS_RU[c.category] ?? '',
     ...prim,
+    ...prim.map((m) => REPDB_SLUGS_RU[m] ?? ''),
     ...sec,
+    ...sec.map((m) => REPDB_SLUGS_RU[m] ?? ''),
   ]
     .join(' ')
     .toLowerCase()
