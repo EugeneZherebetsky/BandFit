@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
 import {
+  CORE_COUNT,
   allCatalogUnified,
   allCoreUnified,
   exerciseThumb,
@@ -476,7 +477,7 @@ export function CustomPlanSheet({
           {(
             [
               ['all', t('All', 'Все')],
-              ['core', t('Core (24)', 'Базовые (24)')],
+              ['core', t(`Core (${CORE_COUNT})`, `Базовые (${CORE_COUNT})`)],
               ['bodyweight', t('Bodyweight', 'Свой вес')],
               ['bands', t('Bands', 'Ленты')],
               ['dumbbell', t('Dumbbell', 'Гантели')],
@@ -510,7 +511,7 @@ export function CustomPlanSheet({
           }}
         >
           <option value="all">{t('All equipment (64+)', 'Всё оборудование (64+)')}</option>
-          <option value="core">{t('Core BandFit Guide (24)', 'Базовый гид BandFit (24)')}</option>
+          <option value="core">{t(`Core BandFit Guide (${CORE_COUNT})`, `Базовый гид BandFit (${CORE_COUNT})`)}</option>
           {equipmentOptions.map(([slug, n]) => (
             <option key={slug} value={slug}>
               {formatSlugL(slug, lang)} ({n})

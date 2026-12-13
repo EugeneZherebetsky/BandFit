@@ -94,8 +94,8 @@ export function repsLabelL(slot: Pick<Slot, 'repMin' | 'repMax' | 'per'>, lang: 
 }
 
 export function anchorNoteL(exerciseId: number | string, settings: Settings, lang: Language): string | null {
-  if (settings.hasDoorAnchor || typeof exerciseId !== 'number') return null
-  if (exerciseId === 22) {
+  if (settings.hasDoorAnchor) return null
+  if (exerciseId === 22 || exerciseId === 'banded-pallof-press') {
     return lang === 'ru'
       ? 'Без якоря: оберните ленту вокруг прочной опоры или тяжёлой ножки стола.'
       : 'No anchor: loop the band around a sturdy post or a heavy table leg.'

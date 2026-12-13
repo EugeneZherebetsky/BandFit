@@ -1,10 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { exerciseThumb } from '../data/catalog'
 import type { RoutineItem } from '../data/program'
-import { exerciseImage } from '../data/exercises'
 import { Icon } from '../components/Icon'
 import { useI18n } from '../lib/i18n'
 import { buzz, fmtClock, sounds } from '../lib/timer'
 import { useStore } from '../lib/store'
+import type { ExerciseId } from '../lib/types'
 
 function HoldTimer({ item, onDone, idPrefix }: { item: RoutineItem; onDone: () => void; idPrefix: string }) {
   const { settings } = useStore()
@@ -72,7 +73,7 @@ export function Routine({
   checked: boolean[]
   onToggle: (i: number, v: boolean) => void
   idPrefix: string
-  onOpenExercise: (id: number) => void
+  onOpenExercise: (id: ExerciseId) => void
 }) {
   const { t } = useI18n()
   return (
@@ -98,7 +99,7 @@ export function Routine({
           </div>
           {item.exerciseId && (
             <button type="button" className="btn btn-quiet btn-icon" onClick={() => onOpenExercise(item.exerciseId!)} aria-label={t('How to', 'Техника')}>
-              <img className="thumb" style={{ width: 44, height: 30 }} src={exerciseImage(item.exerciseId)} alt="" />
+              <img className="thumb" style={{ width: 44, height: 30 }} src={exerciseThumb(item.exerciseId)} alt="" />
             </button>
           )}
           {item.seconds && <HoldTimer item={item} idPrefix={`${idPrefix}-${i}`} onDone={() => onToggle(i, true)} />}

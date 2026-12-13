@@ -15,7 +15,7 @@ export interface Slot {
   /** Rest after this exercise, in seconds. 0 = go straight into the next one (superset). */
   rest: number
   /** Swap-in exercise ids allowed for this slot. */
-  swaps?: number[]
+  swaps?: ExerciseId[]
 }
 
 export interface Workout {
@@ -29,14 +29,14 @@ export const WORKOUTS: Record<WorkoutId, Workout> = {
     id: 'A',
     name: 'Workout A',
     slots: [
-      { label: '1', exerciseId: 16, target: 'Legs', minSets: 3, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 60 },
+      { label: '1', exerciseId: 'banded-squat', target: 'Legs', minSets: 3, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 60 },
       { label: '2', exerciseId: 1, target: 'Chest', minSets: 3, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 60, swaps: [2] },
       { label: '3', exerciseId: 4, target: 'Back', minSets: 3, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 60 },
-      { label: '4', exerciseId: 18, target: 'Hamstrings, glutes', minSets: 3, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 60 },
-      { label: '5', exerciseId: 7, target: 'Shoulders', minSets: 3, maxSets: 3, repMin: 10, repMax: 12, per: '', rest: 60 },
+      { label: '4', exerciseId: 'banded-romanian-deadlift', target: 'Hamstrings, glutes', minSets: 3, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 60 },
+      { label: '5', exerciseId: 'banded-overhead-press', target: 'Shoulders', minSets: 3, maxSets: 3, repMin: 10, repMax: 12, per: '', rest: 60 },
       { label: '6a', exerciseId: 10, target: 'Biceps', minSets: 2, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 0, swaps: [12] },
       { label: '6b', exerciseId: 13, target: 'Triceps', minSets: 2, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 45, swaps: [15] },
-      { label: '7', exerciseId: 22, target: 'Core', minSets: 3, maxSets: 3, repMin: 10, repMax: 10, per: 'side', rest: 30 },
+      { label: '7', exerciseId: 'banded-pallof-press', target: 'Core', minSets: 3, maxSets: 3, repMin: 10, repMax: 10, per: 'side', rest: 30 },
       { label: '8', exerciseId: 24, target: 'Core', minSets: 2, maxSets: 2, repMin: 8, repMax: 8, per: 'side', rest: 30 },
     ],
   },
@@ -44,12 +44,12 @@ export const WORKOUTS: Record<WorkoutId, Workout> = {
     id: 'B',
     name: 'Workout B',
     slots: [
-      { label: '1', exerciseId: 17, target: 'Legs', minSets: 3, maxSets: 3, repMin: 10, repMax: 12, per: 'leg', rest: 60, swaps: [16] },
-      { label: '2', exerciseId: 3, target: 'Chest', minSets: 3, maxSets: 3, repMin: 8, repMax: 15, per: '', rest: 60 },
+      { label: '1', exerciseId: 17, target: 'Legs', minSets: 3, maxSets: 3, repMin: 10, repMax: 12, per: 'leg', rest: 60, swaps: ['banded-squat'] },
+      { label: '2', exerciseId: 'banded-push-up', target: 'Chest', minSets: 3, maxSets: 3, repMin: 8, repMax: 15, per: '', rest: 60 },
       { label: '3', exerciseId: 6, target: 'Back', minSets: 3, maxSets: 3, repMin: 10, repMax: 12, per: 'side', rest: 60 },
-      { label: '4', exerciseId: 19, target: 'Glutes', minSets: 3, maxSets: 3, repMin: 15, repMax: 20, per: '', rest: 45 },
+      { label: '4', exerciseId: 'banded-glute-bridge', target: 'Glutes', minSets: 3, maxSets: 3, repMin: 15, repMax: 20, per: '', rest: 45 },
       { label: '5a', exerciseId: 8, target: 'Shoulders', minSets: 3, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 0 },
-      { label: '5b', exerciseId: 9, target: 'Rear shoulders', minSets: 3, maxSets: 3, repMin: 15, repMax: 15, per: '', rest: 45, swaps: [5] },
+      { label: '5b', exerciseId: 9, target: 'Rear shoulders', minSets: 3, maxSets: 3, repMin: 15, repMax: 15, per: '', rest: 45, swaps: ['band-pull-apart'] },
       { label: '6a', exerciseId: 11, target: 'Biceps, forearms', minSets: 2, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 0 },
       { label: '6b', exerciseId: 14, target: 'Triceps', minSets: 2, maxSets: 3, repMin: 12, repMax: 15, per: '', rest: 45 },
       { label: '7', exerciseId: 23, target: 'Core', minSets: 3, maxSets: 3, repMin: 10, repMax: 10, per: 'side', rest: 30 },
@@ -98,16 +98,16 @@ export interface RoutineItem {
   seconds?: number
   /** Timed per side → run the timer twice. */
   sides?: boolean
-  exerciseId?: number
+  exerciseId?: ExerciseId
 }
 
 export const WARM_UP: RoutineItem[] = [
   { name: 'March in place or skip', amount: '60 s', seconds: 60 },
   { name: 'Arm circles, forward and back', amount: '10 each' },
-  { name: 'Band Pull-Aparts, light band', amount: '15', exerciseId: 5 },
+  { name: 'Band Pull-Aparts, light band', amount: '15', exerciseId: 'band-pull-apart' },
   { name: 'Bodyweight squats', amount: '10' },
   { name: 'Hip hinges, hands on hips', amount: '10' },
-  { name: 'Lateral Band Walk', amount: '10 steps each way', exerciseId: 20 },
+  { name: 'Lateral Band Walk', amount: '10 steps each way', exerciseId: 'banded-lateral-walk' },
   { name: 'First exercise of the day, very light band', amount: '1 × 10' },
 ]
 
