@@ -189,17 +189,30 @@ export function HomeView({
 
       <section className="section">
         <div className="section-head">
-          <h2>Custom day plans</h2>
+          <div className="row" style={{ gap: 8 }}>
+            <h2>Custom day plans</h2>
+            <span className="tag num" id="custom-plans-count">
+              {customPlans.length} / 10
+            </span>
+          </div>
           <button
             type="button"
             className="btn btn-ghost"
             style={{ minHeight: 36, fontSize: '0.86rem', padding: '0 14px' }}
             id="new-custom-plan"
+            disabled={customPlans.length >= 10}
+            title={customPlans.length >= 10 ? 'Maximum of 10 custom plans reached' : 'Build a new custom plan'}
             onClick={() => setEditingPlan('new')}
           >
             <Icon name="plus" /> Build plan
           </button>
         </div>
+
+        {customPlans.length >= 10 && (
+          <p className="tiny muted" id="plan-limit-note">
+            You’ve reached the 10-plan limit. Edit or delete a plan to create a new one.
+          </p>
+        )}
 
         {customPlans.length === 0 ? (
           <div className="card card-pad row between wrap" style={{ gap: 12 }}>

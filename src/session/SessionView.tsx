@@ -9,8 +9,8 @@ import { elapsedMs, nextOpenStep, toSession } from '../lib/session'
 import type { ActiveSession, Stage } from '../lib/session'
 import { useStore } from '../lib/store'
 import { fmtClock, fmtDuration, sounds, useNow, useWakeLock } from '../lib/timer'
-import { bandLabel } from '../lib/types'
-import type { BandLevel, Session, Settings } from '../lib/types'
+import { bandLabel, formatLoad } from '../lib/types'
+import type { BandLevel, Session, Settings, WeightUnit } from '../lib/types'
 import { RestScreen } from './RestScreen'
 import { Routine } from './Routine'
 import { SessionOverview } from './SessionOverview'
@@ -97,8 +97,14 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
       const log = x.exercises[st.ex]
       const set = log.sets[st.set]
       set.done = true
-      // Carry the band choice forward to the remaining sets of this exercise.
-      for (let j = st.set + 1; j < log.sets.length; j++) if (!log.sets[j].done) log.sets[j].band = set.band
+      // Carry the band or weight choice forward to the remaining sets of this exercise.
+      for (let j = st.set + 1; j < log.sets.length; j++) {
+        if (!log.sets[j].done) {
+          log.sets[j].band = set.band
+          log.sets[j].weight = set.weight
+          log.sets[j].weightUnit = set.weightUnit
+        }
+      }
       const next = nextOpenStep(x, x.cursor + 1)
       if (next === -1) {
         x.stage = 'cooldown'
@@ -119,7 +125,7 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
       else x.cursor = next
     })
 
-  const setField = (patch: { reps?: number; band?: BandLevel }) =>
+  const setField = (patch: { reps?: number; band?: BandLevel; weight?: number | undefined; weightUnit?: WeightUnit }) =>
     update((x) => {
       const st = x.queue[x.cursor]
       Object.assign(x.exercises[st.ex].sets[st.set], patch)
@@ -399,7 +405,7 @@ function MainStep({
   sessions: Session[]
   settings: Settings
   onOpen: (id: number) => void
-  onField: (p: { reps?: number; band?: BandLevel }) => void
+  onField: (p: { reps?: number; band?: BandLevel; weight?: number | undefined; weightUnit?: WeightUnit }) => void
   phaseCue: string | null
 }) {
   const st = s.queue[s.cursor]
@@ -413,6 +419,9 @@ function MainStep({
   const note = anchorNote(ex.id, settings)
   const restLabel = slot.rest ? `${Math.max(10, slot.rest + settings.restOffset)} s` : 'Straight on'
   const unit = slot.per ? `reps / ${slot.per}` : 'reps'
+  const usingWeight = typeof set.weight === 'number' && set.weight > 0
+  const weightUnit = set.weightUnit ?? settings.weightUnit
+  const weightStep = weightUnit === 'kg' ? 2.5 : 5
 
   return (
     <>
@@ -453,7 +462,7 @@ function MainStep({
         <div className="callout callout-band">
           <Icon name="up" />
           <span>
-            <b>Level up.</b> You hit {slot.repMax} on every set last time. Make it harder: stand wider, slow the return, or go up a band.
+            <b>Level up.</b> You hit {slot.repMax} on every set last time. Make it harder: stand wider, slow the return, or go up a band/weight.
           </span>
         </div>
       )}
@@ -475,7 +484,7 @@ function MainStep({
           <span className="label">Reps done</span>
           {last && (
             <span className="tiny muted">
-              Last: {last.log.sets.filter((x) => x.done).map((x) => x.reps).join(', ')} · {bandLabel(last.log.sets[0].band)}
+              Last: {last.log.sets.filter((x) => x.done).map((x) => x.reps).join(', ')} · {formatLoad(last.log.sets[0])}
             </span>
           )}
         </div>
@@ -483,13 +492,77 @@ function MainStep({
       </div>
 
       <div className="stack">
-        <div className="row between">
-          <span className="label">Band</span>
+        <div className="row between wrap" style={{ gap: 8 }}>
+          <div className="seg" role="group" aria-label="Resistance or weight">
+            <button
+              type="button"
+              id="load-mode-band"
+              style={{ padding: '5px 12px', fontSize: '0.82rem' }}
+              aria-pressed={!usingWeight}
+              onClick={() => onField({ weight: undefined })}
+            >
+              Band
+            </button>
+            <button
+              type="button"
+              id="load-mode-weight"
+              style={{ padding: '5px 12px', fontSize: '0.82rem' }}
+              aria-pressed={usingWeight}
+              onClick={() => onField({ weight: set.weight && set.weight > 0 ? set.weight : 10, weightUnit })}
+            >
+              Weight
+            </button>
+          </div>
           <span className="tiny muted">
-            {bandLabel(set.band)} · suggested {ex.bandLabel}
+            {usingWeight ? formatLoad(set) : `${bandLabel(set.band)} · suggested ${ex.bandLabel}`}
           </span>
         </div>
-        <BandPicker value={set.band} onChange={(b) => onField({ band: b })} />
+
+        {usingWeight ? (
+          <div className="stepper">
+            <button
+              type="button"
+              id="weight-minus"
+              aria-label="Less weight"
+              onClick={() => onField({ weight: Math.max(0.5, Math.round(((set.weight ?? 10) - weightStep) * 10) / 10), weightUnit })}
+            >
+              <Icon name="minus" />
+            </button>
+            <div className="row" style={{ gap: 6 }}>
+              <input
+                type="number"
+                id="weight-input"
+                min={0.5}
+                max={1000}
+                step={0.5}
+                className="input num"
+                style={{ width: 92, textAlign: 'center', fontSize: '1.35rem', fontWeight: 800, padding: '6px 8px' }}
+                aria-label="Weight value"
+                value={set.weight ?? 10}
+                onChange={(e) => onField({ weight: Math.max(0.5, Number(e.target.value) || 0.5), weightUnit })}
+              />
+              <button
+                type="button"
+                className="btn btn-ghost"
+                id="weight-unit-toggle"
+                style={{ minHeight: 40, padding: '0 12px', fontSize: '0.85rem' }}
+                onClick={() => onField({ weightUnit: weightUnit === 'kg' ? 'lb' : 'kg' })}
+              >
+                {weightUnit}
+              </button>
+            </div>
+            <button
+              type="button"
+              id="weight-plus"
+              aria-label="More weight"
+              onClick={() => onField({ weight: Math.min(1000, Math.round(((set.weight ?? 10) + weightStep) * 10) / 10), weightUnit })}
+            >
+              <Icon name="plus" />
+            </button>
+          </div>
+        ) : (
+          <BandPicker value={set.band} onChange={(b) => onField({ band: b, weight: undefined })} />
+        )}
       </div>
 
       <div className="callout">

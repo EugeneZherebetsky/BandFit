@@ -3,7 +3,7 @@ import { WORKOUTS, repsLabel } from '../data/program'
 import { anchorNote, historyFor, lastLogFor } from '../lib/progress'
 import { useStore } from '../lib/store'
 import { fmtDate } from '../lib/timer'
-import { bandLabel } from '../lib/types'
+import { formatLoad } from '../lib/types'
 import { Icon } from './Icon'
 import { LineChart, Sheet } from './ui'
 
@@ -125,7 +125,7 @@ export function ExerciseSheet({ id, onClose }: { id: number; onClose: () => void
                         <tr key={i}>
                           <td>Set {i + 1}</td>
                           <td className="num">
-                            <b>{s.reps}</b> reps · {bandLabel(s.band)}
+                            <b>{s.reps}</b> reps · {formatLoad(s)}
                           </td>
                         </tr>
                       ))}

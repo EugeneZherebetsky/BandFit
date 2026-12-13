@@ -79,7 +79,12 @@ export function createSession(
         const prev = last?.log.sets[Math.min(k, last.log.sets.length - 1)]
         let band = prev?.band ?? ex.band
         if (lighter && prev) band = Math.max(0, band - 1) as typeof band
-        return { reps: prev?.reps ?? slot.repMin, band, done: false }
+        return {
+          reps: prev?.reps ?? slot.repMin,
+          band,
+          ...(prev?.weight ? { weight: prev.weight, weightUnit: prev.weightUnit ?? settings.weightUnit } : {}),
+          done: false,
+        }
       }),
     }
   })
@@ -123,7 +128,8 @@ export function createCustomSession(
       rest: item.rest,
     }
   })
-  const exercises: ExerciseLog[] = slots.map((slot) => {
+  const exercises: ExerciseLog[] = slots.map((slot, idx) => {
+    const item = plan.items[idx]
     const last = lastLogFor(sessions, slot.exerciseId, { skipRecover: true }) ?? lastLogFor(sessions, slot.exerciseId)
     const ex = getExercise(slot.exerciseId)
     return {
@@ -131,7 +137,16 @@ export function createCustomSession(
       exerciseId: slot.exerciseId,
       sets: Array.from({ length: slot.maxSets }, (_, k) => {
         const prev = last?.log.sets[Math.min(k, last.log.sets.length - 1)]
-        return { reps: prev?.reps ?? slot.repMin, band: prev?.band ?? ex.band, done: false }
+        const useWeight = item.loadType === 'weight' || (item.loadType === undefined && !!prev?.weight)
+        const weight = useWeight ? (item.weight ?? prev?.weight) : undefined
+        const weightUnit = item.weightUnit ?? prev?.weightUnit ?? settings.weightUnit
+        const band = item.band ?? prev?.band ?? ex.band
+        return {
+          reps: prev?.reps ?? slot.repMin,
+          band,
+          ...(weight ? { weight, weightUnit } : {}),
+          done: false,
+        }
       }),
     }
   })
