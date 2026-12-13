@@ -457,7 +457,7 @@ function MainStep({
   const slot = s.slots[st.ex]
   const log = s.exercises[st.ex]
   const set = log.sets[st.set]
-  const ex = getAnyExercise(log.exerciseId, lang, settings.catalogLang)
+  const ex = getAnyExercise(log.exerciseId, lang)
   const block = toBlocks(s.slots).find((b) => b.some((x) => x.label === slot.label)) ?? [slot]
   const last = lastLogFor(sessions, ex.id)
   const maxed = last ? hitTopOfRange(last.log, slot.repMax) : false

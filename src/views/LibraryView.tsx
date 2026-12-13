@@ -6,15 +6,13 @@ import type { MuscleGroup } from '../data/exercises'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
 import { localizeGroup, pluralExercises, useI18n } from '../lib/i18n'
-import { useStore } from '../lib/store'
-import type { CatalogLang, ExerciseId } from '../lib/types'
+import type { ExerciseId } from '../lib/types'
 
 type GroupFilter = 'All' | MuscleGroup | 'NoAnchor'
 
 const PAGE_SIZE = 30
 
 export function LibraryView() {
-  const { settings, updateSettings } = useStore()
   const { lang, t } = useI18n()
   const { items: catalogItems, loading } = useCatalog()
   const [equip, setEquip] = useState<string>('all')
@@ -26,8 +24,8 @@ export function LibraryView() {
   const [detail, setDetail] = useState<ExerciseId | null>(null)
 
   const allExercises = useMemo<UnifiedExercise[]>(
-    () => [...allCoreUnified(lang), ...allCatalogUnified(catalogItems, lang, settings.catalogLang)],
-    [catalogItems, lang, settings.catalogLang],
+    () => [...allCoreUnified(lang), ...allCatalogUnified(catalogItems, lang)],
+    [catalogItems, lang],
   )
 
   const equipmentOptions = useMemo(() => {
@@ -104,19 +102,6 @@ export function LibraryView() {
           </span>
           <h1>{t('Exercise library', 'Каталог упражнений')}</h1>
         </div>
-        <div className="seg" role="group" aria-label={t('Catalog language', 'Язык каталога')}>
-          {(['en', 'de', 'es'] as CatalogLang[]).map((cl) => (
-            <button
-              key={cl}
-              type="button"
-              id={`catalog-lang-${cl}`}
-              aria-pressed={settings.catalogLang === cl}
-              onClick={() => updateSettings({ catalogLang: cl })}
-            >
-              {cl.toUpperCase()}
-            </button>
-          ))}
-        </div>
       </header>
 
       <div className="search">
@@ -126,8 +111,8 @@ export function LibraryView() {
           id="library-search"
           className="input"
           placeholder={t(
-            'Search EN / DE / ES name, muscle, equipment, or #number…',
-            'Поиск (EN / DE / ES), мышца, оборудование или номер…',
+            'Search exercise, muscle, equipment, or #number…',
+            'Поиск по названию, мышце, оборудованию или номеру…',
           )}
           value={query}
           onChange={(e) => {

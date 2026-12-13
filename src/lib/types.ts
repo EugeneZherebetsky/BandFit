@@ -98,7 +98,6 @@ export interface Session {
 }
 
 export type Language = 'en' | 'ru'
-export type CatalogLang = 'en' | 'de' | 'es'
 export type Theme = 'light' | 'dark' | 'system'
 
 export interface Settings {
@@ -114,8 +113,6 @@ export interface Settings {
   weightUnit: WeightUnit
   /** UI language. */
   lang: Language
-  /** Language for RepDB exercise catalog descriptions/instructions (EN, DE, ES). */
-  catalogLang: CatalogLang
   /** Color theme preference. */
   theme: Theme
   /** slotKey (e.g. "A-2") → exercise id chosen from the swap-ins. */
@@ -132,7 +129,6 @@ export const DEFAULT_SETTINGS: Settings = {
   restOffset: 0,
   weightUnit: 'kg',
   lang: 'en',
-  catalogLang: 'en',
   theme: 'system',
   swaps: {},
   showSafetyCheck: true,

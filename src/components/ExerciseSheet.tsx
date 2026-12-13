@@ -11,7 +11,7 @@ import {
 } from '../lib/i18n'
 import { historyFor, lastLogFor } from '../lib/progress'
 import { useStore } from '../lib/store'
-import type { CatalogLang, ExerciseId, Language } from '../lib/types'
+import type { ExerciseId, Language } from '../lib/types'
 import { Icon } from './Icon'
 import { LineChart, Sheet } from './ui'
 
@@ -25,10 +25,10 @@ function levelLabel(level: string, lang: Language): string {
 }
 
 export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => void }) {
-  const { sessions, settings, updateSettings } = useStore()
+  const { sessions, settings } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
-  const ex = getAnyExercise(id, lang, settings.catalogLang)
+  const ex = getAnyExercise(id, lang)
   const groupTitle = localizeGroup(ex.group, lang, ex.group, '').title
   const history = historyFor(sessions, id)
   const last = lastLogFor(sessions, id)
@@ -48,26 +48,6 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
 
   return (
     <Sheet title={ex.name} eyebrow={eyebrow} onClose={onClose} id="exercise-sheet">
-      {!ex.isCore && (
-        <div className="row between wrap" style={{ gap: 8 }}>
-          <span className="tiny muted">{t('Description language', 'Язык описания')}</span>
-          <div className="seg" role="group" aria-label={t('Catalog language', 'Язык каталога')}>
-            {(['en', 'de', 'es'] as CatalogLang[]).map((cl) => (
-              <button
-                key={cl}
-                type="button"
-                id={`sheet-lang-${cl}`}
-                style={{ padding: '4px 10px', fontSize: '0.78rem' }}
-                aria-pressed={settings.catalogLang === cl}
-                onClick={() => updateSettings({ catalogLang: cl })}
-              >
-                {cl.toUpperCase()}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {ex.images.length > 1 ? (
         <div className="figure-pair">
           {ex.images.slice(0, 2).map((src, idx) => (

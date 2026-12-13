@@ -102,8 +102,8 @@ export function CustomPlanSheet({
   const [pickerLimit, setPickerLimit] = useState(PICKER_PAGE)
 
   const allExercises = useMemo(
-    () => [...allCoreUnified(lang), ...allCatalogUnified(catalogItems, lang, settings.catalogLang)],
-    [catalogItems, lang, settings.catalogLang],
+    () => [...allCoreUnified(lang), ...allCatalogUnified(catalogItems, lang)],
+    [catalogItems, lang],
   )
 
   const equipmentOptions = useMemo(() => {
@@ -261,7 +261,7 @@ export function CustomPlanSheet({
         ) : (
           <div className="card list">
             {items.map((item, i) => {
-              const ex = getAnyExercise(item.exerciseId, lang, settings.catalogLang)
+              const ex = getAnyExercise(item.exerciseId, lang)
               const loadType = item.loadType ?? (item.weight ? 'weight' : 'band')
               const unit = item.weightUnit ?? settings.weightUnit
               return (

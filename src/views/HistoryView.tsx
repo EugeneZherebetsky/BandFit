@@ -23,7 +23,7 @@ function dayKey(d: Date): string {
 }
 
 export function HistoryView() {
-  const { sessions, settings, deleteSession } = useStore()
+  const { sessions, deleteSession } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
   const [today] = useState(() => new Date())
@@ -218,7 +218,7 @@ export function HistoryView() {
 
           <div className="card list">
             {open.exercises.map((e) => {
-              const ex = getAnyExercise(e.exerciseId, lang, settings.catalogLang)
+              const ex = getAnyExercise(e.exerciseId, lang)
               const done = e.sets.filter((x) => x.done)
               return (
                 <button

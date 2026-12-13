@@ -2,16 +2,12 @@ import { useEffect, useState } from 'react'
 import { EXERCISES, exerciseImage, getExercise } from './exercises'
 import type { Exercise, MuscleGroup } from './exercises'
 import { localizeExercise } from '../lib/i18n'
-import type { CatalogLang, ExerciseId, ExerciseLog, Language } from '../lib/types'
+import type { ExerciseId, ExerciseLog, Language } from '../lib/types'
 
 export interface RepDbExercise {
   id: string
   name_en: string
-  name_de?: string
-  name_es?: string
   description_en?: string
-  description_de?: string
-  description_es?: string
   category: string
   force_type?: string
   mechanic?: string
@@ -25,11 +21,7 @@ export interface RepDbExercise {
   is_unilateral?: boolean
   is_bodyweight?: boolean
   instructions_en?: string[]
-  instructions_de?: string[]
-  instructions_es?: string[]
   tips_en?: string[]
-  tips_de?: string[]
-  tips_es?: string[]
   met?: number
   images?: {
     flat?: {
@@ -184,19 +176,7 @@ function flatImagesFor(c: RepDbExercise): string[] {
   return list
 }
 
-function repdbToUnified(c: RepDbExercise, lang: Language, catalogLang: CatalogLang = 'en'): UnifiedExercise {
-  const name =
-    (catalogLang === 'de' ? c.name_de : catalogLang === 'es' ? c.name_es : c.name_en) || c.name_en
-  const description =
-    (catalogLang === 'de' ? c.description_de : catalogLang === 'es' ? c.description_es : c.description_en) ||
-    c.description_en
-  const instructions =
-    (catalogLang === 'de' ? c.instructions_de : catalogLang === 'es' ? c.instructions_es : c.instructions_en) ||
-    c.instructions_en ||
-    []
-  const tips =
-    (catalogLang === 'de' ? c.tips_de : catalogLang === 'es' ? c.tips_es : c.tips_en) || c.tips_en || []
-
+function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
   const eqSlug = c.equipment ?? 'bodyweight'
   const eqLabel =
     eqSlug === 'bodyweight'
@@ -218,8 +198,6 @@ function repdbToUnified(c: RepDbExercise, lang: Language, catalogLang: CatalogLa
   const focus = prim.map(formatSlug).join(', ')
   const searchText = [
     c.name_en,
-    c.name_de ?? '',
-    c.name_es ?? '',
     eqSlug,
     eqLabel,
     c.body_part,
@@ -230,12 +208,13 @@ function repdbToUnified(c: RepDbExercise, lang: Language, catalogLang: CatalogLa
     .join(' ')
     .toLowerCase()
 
+  const tips = c.tips_en ?? []
   return {
     id: c.id,
     isCore: false,
-    name,
+    name: c.name_en,
     searchText,
-    description: description || undefined,
+    description: c.description_en || undefined,
     group: mapBodyPartToGroup(c),
     bodyPart: c.body_part,
     category: c.category || 'strength',
@@ -248,7 +227,7 @@ function repdbToUnified(c: RepDbExercise, lang: Language, catalogLang: CatalogLa
     secondaryMuscles: sec,
     setup: eqLabel,
     focus,
-    instructions,
+    instructions: c.instructions_en ?? [],
     tip: tips[0],
     tips,
     bandLabel: eqLabel,
@@ -288,16 +267,12 @@ function coreToUnified(ex: Exercise, lang: Language): UnifiedExercise {
   }
 }
 
-export function getAnyExercise(
-  id: ExerciseId,
-  lang: Language = 'en',
-  catalogLang: CatalogLang = 'en',
-): UnifiedExercise {
+export function getAnyExercise(id: ExerciseId, lang: Language = 'en'): UnifiedExercise {
   if (typeof id === 'number') {
     return coreToUnified(getExercise(id), lang)
   }
   const found = byId.get(id)
-  if (found) return repdbToUnified(found, lang, catalogLang)
+  if (found) return repdbToUnified(found, lang)
   void loadCatalog()
   return {
     id,
@@ -326,12 +301,8 @@ export function allCoreUnified(lang: Language): UnifiedExercise[] {
   return EXERCISES.map((ex) => coreToUnified(ex, lang))
 }
 
-export function allCatalogUnified(
-  items: RepDbExercise[],
-  lang: Language,
-  catalogLang: CatalogLang = 'en',
-): UnifiedExercise[] {
-  return items.map((c) => repdbToUnified(c, lang, catalogLang))
+export function allCatalogUnified(items: RepDbExercise[], lang: Language): UnifiedExercise[] {
+  return items.map((c) => repdbToUnified(c, lang))
 }
 
 export function exerciseThumb(id: ExerciseId): string {
