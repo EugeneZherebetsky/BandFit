@@ -1000,7 +1000,7 @@ textarea.input {
 
 .ex-card-img {
   position: relative;
-  aspect-ratio: 1020 / 570;
+  aspect-ratio: 1200 / 982;
   background: var(--surface-2);
   border-bottom: 1px solid var(--line-soft);
 }
@@ -1014,7 +1014,7 @@ textarea.input {
 .ex-num {
   position: absolute;
   top: 10px;
-  left: 10px;
+  right: 10px;
   min-width: 28px;
   height: 28px;
   padding: 0 7px;
@@ -1277,7 +1277,7 @@ textarea.input {
 .set-figure .tag {
   position: absolute;
   top: 10px;
-  left: 10px;
+  right: 10px;
 }
 
 .set-title {

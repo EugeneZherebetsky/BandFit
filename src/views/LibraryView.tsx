@@ -103,7 +103,7 @@ export function LibraryView() {
                   onClick={() => setDetail(ex.id)}
                 >
                   <div className="ex-card-img">
-                    <img src={exerciseImage(ex.id)} alt={ex.name} loading="lazy" width={1020} height={570} />
+                    <img src={exerciseImage(ex.id)} alt={ex.name} loading="lazy" width={1200} height={982} />
                     <span className="ex-num">#{ex.id}</span>
                   </div>
                   <div className="ex-card-body">

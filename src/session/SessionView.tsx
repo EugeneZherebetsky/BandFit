@@ -417,7 +417,7 @@ function MainStep({
   return (
     <>
       <button type="button" className="figure set-figure" style={{ padding: 0, cursor: 'zoom-in' }} onClick={() => onOpen(ex.id)} id="set-figure" aria-label={`How to do ${ex.name}`}>
-        <img src={exerciseImage(ex.id)} alt="" width={1020} height={570} />
+        <img src={exerciseImage(ex.id)} alt="" width={1200} height={982} />
         {block.length > 1 && <span className="tag tag-accent">Superset {block.map((b) => b.label).join(' + ')}</span>}
       </button>
 

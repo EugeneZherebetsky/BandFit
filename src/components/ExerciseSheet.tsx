@@ -27,7 +27,7 @@ export function ExerciseSheet({ id, onClose }: { id: number; onClose: () => void
   return (
     <Sheet title={ex.name} eyebrow={`#${ex.id} · ${ex.group}`} onClose={onClose} id="exercise-sheet">
       <div className="figure">
-        <img src={exerciseImage(id)} alt={`${ex.name}: start and finish positions with worked muscles highlighted`} width={1020} height={570} />
+        <img src={exerciseImage(id)} alt={`${ex.name}: start and finish positions with worked muscles highlighted`} width={1200} height={982} />
       </div>
 
       <div className="row wrap">
