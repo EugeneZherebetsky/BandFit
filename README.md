@@ -1,32 +1,17 @@
-# React + TypeScript + Vite
+# BandFit — Full-Body Resistance Band Workout App
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+A personal training web app built with React 19, TypeScript, and Vite for the **Full-Body Resistance Band Workout** program (24 illustrated exercises, alternating Workout A/B schedule, and 8-week progression).
 
-Currently, two official plugins are available:
+## Features
+- **Guided Workout Player**: Pre-workout safety check, 5-minute warm-up checklist with built-in hold timers, set-by-set rep and band strength logging (with superset grouping), full-screen rest countdown timer (`±15 s`, pause, audio/vibration cues, "Up next" preview), 5-minute cool-down stretches, and session summary with RPE and notes.
+- **Alternating A/B Program & 8-Week Progression**: Tracks your current week and phase (Learn → Build → Push → Recover), suggests Workout A/B automatically, highlights exercises ready to progress when you hit the top of the rep range on every set, and supports per-slot exercise swap-ins and a no-door-anchor mode.
+- **Exercise Library**: All 24 illustrated exercises searchable by name, muscle group, `#number`, or no-door-anchor filter, with setup cues, step-by-step instructions, tips, and per-exercise progress charts.
+- **History & Backup**: Monthly calendar color-coded by Workout A/B, completed session logs, and JSON export/import for moving data between devices.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
-
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+## Development
+```bash
+npm install
+npm run dev
+npm run lint
+npm run build
 ```
-
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
