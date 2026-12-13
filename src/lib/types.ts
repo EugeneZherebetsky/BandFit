@@ -15,6 +15,7 @@ export function bandLabel(b: number): string {
 }
 
 export type WorkoutId = 'A' | 'B'
+export type SessionKind = WorkoutId | 'Custom'
 
 export interface SetLog {
   reps: number
@@ -28,9 +29,30 @@ export interface ExerciseLog {
   sets: SetLog[]
 }
 
+export interface CustomPlanItem {
+  exerciseId: number
+  sets: number
+  repMin: number
+  repMax: number
+  per: '' | 'side' | 'leg'
+  /** Rest in seconds (0 = superset straight into next exercise). */
+  rest: number
+}
+
+export interface CustomPlan {
+  id: string
+  name: string
+  notes?: string
+  items: CustomPlanItem[]
+  createdAt: number
+  updatedAt: number
+}
+
 export interface Session {
   id: string
-  workout: WorkoutId
+  workout: SessionKind
+  planId?: string
+  planName?: string
   startedAt: number
   endedAt: number
   /** Active training time in seconds, excluding pauses. */
@@ -69,3 +91,5 @@ export const DEFAULT_SETTINGS: Settings = {
   swaps: {},
   showSafetyCheck: true,
 }
+
+export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'unauthorized' | 'unconfigured' | 'error'

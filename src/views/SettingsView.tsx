@@ -1,18 +1,43 @@
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { Icon } from '../components/Icon'
 import { Switch } from '../components/ui'
 import { todayISO, weekInfo } from '../lib/progress'
 import { useStore } from '../lib/store'
 import { sounds, unlockAudio } from '../lib/timer'
+import type { SyncStatus } from '../lib/types'
+
+const SYNC_LABELS: Record<SyncStatus, { label: string; cls: string }> = {
+  idle: { label: 'Local only', cls: '' },
+  syncing: { label: 'Syncing…', cls: 'tag-info' },
+  synced: { label: 'Synced', cls: 'tag-band' },
+  unauthorized: { label: 'Passphrase needed', cls: 'tag-warn' },
+  unconfigured: { label: 'DB not bound', cls: 'tag-warn' },
+  error: { label: 'Sync error', cls: 'tag-accent' },
+}
 
 export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
-  const { settings, sessions, updateSettings, importData, resetAll } = useStore()
+  const {
+    settings,
+    sessions,
+    customPlans,
+    syncKey,
+    syncStatus,
+    syncError,
+    lastSyncedAt,
+    updateSettings,
+    setSyncKey,
+    syncNow,
+    importData,
+    resetAll,
+  } = useStore()
+  const [passInput, setPassInput] = useState(syncKey)
   const fileRef = useRef<HTMLInputElement | null>(null)
   const info = weekInfo(settings.programStart)
+  const badge = SYNC_LABELS[syncStatus]
 
   const exportJSON = () => {
-    const payload = { version: 1, exportedAt: new Date().toISOString(), settings, sessions }
+    const payload = { version: 2, exportedAt: new Date().toISOString(), settings, sessions, customPlans }
     const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
@@ -36,6 +61,12 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
     }
   }
 
+  const connectAndSync = async () => {
+    setSyncKey(passInput)
+    const res = await syncNow(passInput)
+    onToast(res.message)
+  }
+
   return (
     <div className="page" id="page-settings">
       <header className="page-head">
@@ -44,6 +75,64 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
           <h1>Settings</h1>
         </div>
       </header>
+
+      <section className="section">
+        <div className="section-head">
+          <h2>Cloud sync (D1 database)</h2>
+          <span className={`tag ${badge.cls}`} id="sync-status-badge">
+            <Icon name="cloud" /> {badge.label}
+          </span>
+        </div>
+        <div className="card card-pad stack">
+          <p className="small muted">
+            Sync your workout history, custom plans, and settings to your server-side Cloudflare D1 database so they stay backed up across devices.
+          </p>
+          <div className="field">
+            <label htmlFor="sync-passphrase">Sync passphrase</label>
+            <div className="row wrap">
+              <input
+                id="sync-passphrase"
+                type="password"
+                className="input grow"
+                placeholder="Enter your SYNC_SECRET passphrase…"
+                value={passInput}
+                onChange={(e) => setPassInput(e.target.value)}
+              />
+              <button
+                type="button"
+                className="btn btn-primary"
+                id="sync-connect"
+                disabled={syncStatus === 'syncing'}
+                onClick={() => void connectAndSync()}
+              >
+                {syncStatus === 'synced' ? 'Sync now' : 'Connect & sync'}
+              </button>
+              {syncKey && (
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  id="sync-disconnect"
+                  onClick={() => {
+                    setPassInput('')
+                    setSyncKey('')
+                    onToast('Cloud sync disconnected')
+                  }}
+                >
+                  Disconnect
+                </button>
+              )}
+            </div>
+          </div>
+          {syncError && (
+            <div className="tiny" style={{ color: 'var(--danger)', fontWeight: 600 }} id="sync-error">
+              {syncError}
+            </div>
+          )}
+          {lastSyncedAt && (
+            <div className="tiny muted">Last synced at {new Date(lastSyncedAt).toLocaleTimeString()}</div>
+          )}
+        </div>
+      </section>
 
       <section className="section">
         <h2>Program &amp; gear</h2>
@@ -157,7 +246,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
 
       <section className="section">
         <h2>Your data</h2>
-        <p className="small muted">Everything is stored locally in this browser. Export a JSON backup anytime to move devices.</p>
+        <p className="small muted">Data is cached locally for offline use and synced to D1 when connected. Export a JSON backup anytime.</p>
         <div className="row wrap">
           <button type="button" className="btn btn-ghost" onClick={exportJSON} id="export-data">
             <Icon name="download" /> Export JSON
@@ -173,13 +262,13 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
             className="btn btn-danger"
             id="reset-data"
             onClick={() => {
-              if (window.confirm('Erase all saved workouts and reset settings?')) {
+              if (window.confirm('Erase all local workouts, custom plans, and reset settings?')) {
                 resetAll()
-                onToast('All data cleared')
+                onToast('Local data cleared')
               }
             }}
           >
-            <Icon name="trash" /> Clear all data
+            <Icon name="trash" /> Clear local data
           </button>
         </div>
       </section>

@@ -169,7 +169,7 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
         </button>
         <div className="session-clock">
           <span className="eyebrow">
-            Workout {s.workout}
+            {s.planName ?? `Workout ${s.workout}`}
             {STAGE_TITLES[s.stage] ? ` · ${STAGE_TITLES[s.stage]}` : ''}
           </span>
           <b className="num" id="session-elapsed">
@@ -529,7 +529,7 @@ function FinishSummary({
         <div className="finish-badge">
           <Icon name="trophy" />
         </div>
-        <h1>Workout {s.workout} complete</h1>
+        <h1>{s.planName ?? `Workout ${s.workout}`} complete</h1>
         <p className="muted" style={{ marginTop: 6 }}>
           Week {s.week} · {new Date(s.startedAt).toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' })}
         </p>

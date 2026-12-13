@@ -1715,7 +1715,8 @@ textarea.input {
 }
 
 .cal-day[data-w='A'],
-.cal-day[data-w='B'] {
+.cal-day[data-w='B'],
+.cal-day[data-w='Custom'] {
   color: #fff;
   font-weight: 800;
 }
@@ -1726,6 +1727,10 @@ textarea.input {
 
 .cal-day[data-w='B'] {
   background: var(--info);
+}
+
+.cal-day[data-w='Custom'] {
+  background: var(--band);
 }
 
 .legend {
@@ -1762,6 +1767,45 @@ textarea.input {
 
 .w-badge[data-w='B'] {
   background: var(--info);
+}
+
+.w-badge[data-w='Custom'] {
+  background: var(--band);
+}
+
+/* ===================== Custom Plan Builder ===================== */
+.plan-item {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.plan-controls {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+
+@media (min-width: 560px) {
+  .plan-controls {
+    grid-template-columns: 74px 1.4fr 1fr 1.2fr;
+  }
+}
+
+.plan-ctrl {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--ink-3);
+}
+
+.plan-ctrl .input {
+  padding: 7px 9px;
+  font-size: 0.86rem;
+  border-radius: 10px;
+  min-width: 0;
 }
 
 .empty {

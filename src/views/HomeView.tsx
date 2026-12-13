@@ -1,10 +1,12 @@
 import { useState } from 'react'
 import { exerciseImage, getExercise } from '../data/exercises'
 import { WEEK_PLAN, WORKOUTS } from '../data/program'
+import { CustomPlanSheet } from '../components/CustomPlanSheet'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
 import { WorkoutPreview } from '../components/WorkoutPreview'
 import {
+  estimateCustomMinutes,
   estimateMinutes,
   nextWorkout,
   phaseForPlanWeek,
@@ -19,19 +21,24 @@ import {
 import { elapsedMs } from '../lib/session'
 import { useStore } from '../lib/store'
 import { fmtClock, fmtDuration, useNow } from '../lib/timer'
-import type { WorkoutId } from '../lib/types'
+import type { CustomPlan, SessionKind, WorkoutId } from '../lib/types'
 
 export function HomeView({
   onStart,
+  onStartCustom,
   onResume,
+  onToast,
 }: {
   onStart: (w: WorkoutId) => void
+  onStartCustom: (plan: CustomPlan) => void
   onResume: () => void
+  onToast: (msg: string) => void
 }) {
-  const { settings, sessions, active } = useStore()
+  const { settings, sessions, customPlans, active, savePlan, deletePlan } = useStore()
   const [selected, setSelected] = useState<WorkoutId | null>(null)
   const [preview, setPreview] = useState<WorkoutId | null>(null)
   const [detail, setDetail] = useState<number | null>(null)
+  const [editingPlan, setEditingPlan] = useState<CustomPlan | 'new' | null>(null)
   const [today] = useState(() => new Date())
   const now = useNow(1000, !!active && active.pausedAt === null)
 
@@ -48,7 +55,7 @@ export function HomeView({
   const todayDow = (today.getDay() + 6) % 7 // Mon=0 .. Sun=6
 
   // Which days of this week have a logged session
-  const doneByDow = new Map<number, WorkoutId>()
+  const doneByDow = new Map<number, SessionKind>()
   for (const s of thisWeek) {
     const d = new Date(s.startedAt)
     doneByDow.set((d.getDay() + 6) % 7, s.workout)
@@ -99,10 +106,12 @@ export function HomeView({
         >
           <div className="row">
             <span className="w-badge" data-w={active.workout}>
-              {active.workout}
+              {active.workout === 'Custom' ? 'C' : active.workout}
             </span>
             <div>
-              <div style={{ fontWeight: 800 }}>Workout {active.workout} in progress</div>
+              <div style={{ fontWeight: 800 }}>
+                {active.planName ?? `Workout ${active.workout}`} in progress
+              </div>
               <div className="small muted num">
                 {fmtClock(elapsedMs(active, now) / 1000)} · {active.pausedAt ? 'Paused' : 'Tap to resume'}
               </div>
@@ -146,6 +155,84 @@ export function HomeView({
 
       <section className="section">
         <div className="section-head">
+          <h2>Custom day plans</h2>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ minHeight: 36, fontSize: '0.86rem', padding: '0 14px' }}
+            id="new-custom-plan"
+            onClick={() => setEditingPlan('new')}
+          >
+            <Icon name="plus" /> Build plan
+          </button>
+        </div>
+
+        {customPlans.length === 0 ? (
+          <div className="card card-pad row between wrap" style={{ gap: 12 }}>
+            <div>
+              <div style={{ fontWeight: 700 }}>Build your own workout day</div>
+              <p className="small muted">Pick any exercises, sets, reps, and rest times alongside Workout A &amp; B.</p>
+            </div>
+            <button type="button" className="btn btn-dark" onClick={() => setEditingPlan('new')} id="empty-new-plan">
+              <Icon name="plus" /> Create plan
+            </button>
+          </div>
+        ) : (
+          <div className="card list">
+            {customPlans.map((plan) => (
+              <div className="list-item wrap" key={plan.id} style={{ gap: 12 }}>
+                <span className="w-badge" data-w="Custom">
+                  {plan.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="grow">
+                  <div style={{ fontWeight: 750 }}>{plan.name}</div>
+                  <div className="small muted">
+                    {plan.items.length} {plan.items.length === 1 ? 'exercise' : 'exercises'} · ~{estimateCustomMinutes(plan.items)} min
+                    {plan.notes ? ` · ${plan.notes}` : ''}
+                  </div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ minHeight: 36, padding: '0 14px', fontSize: '0.86rem' }}
+                    id={`start-plan-${plan.id}`}
+                    onClick={() => onStartCustom(plan)}
+                  >
+                    <Icon name="play" /> Start
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-icon"
+                    style={{ ['--h' as string]: '36px' }}
+                    aria-label={`Edit ${plan.name}`}
+                    onClick={() => setEditingPlan(plan)}
+                  >
+                    <Icon name="edit" />
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-quiet btn-icon"
+                    style={{ ['--h' as string]: '36px', color: 'var(--danger)' }}
+                    aria-label={`Delete ${plan.name}`}
+                    onClick={() => {
+                      if (window.confirm(`Delete custom plan "${plan.name}"?`)) {
+                        deletePlan(plan.id)
+                        onToast('Plan deleted')
+                      }
+                    }}
+                  >
+                    <Icon name="trash" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section className="section">
+        <div className="section-head">
           <h2>This week</h2>
           <span className="small muted num">{thisWeek.length} / 3 sessions</span>
         </div>
@@ -162,7 +249,7 @@ export function HomeView({
                   data-today={i === todayDow}
                 >
                   <span>{d.day}</span>
-                  <span className="day-dot" title={done ? `Completed Workout ${done}` : weekLabels[i]}>
+                  <span className="day-dot" title={done ? `Completed ${done === 'Custom' ? 'custom workout' : `Workout ${done}`}` : weekLabels[i]}>
                     {done ? (
                       <Icon name="check" strokeWidth={3} />
                     ) : d.kind === 'train' ? (
@@ -273,6 +360,22 @@ export function HomeView({
             onStart(id)
           }}
           onOpenExercise={setDetail}
+        />
+      )}
+      {editingPlan && (
+        <CustomPlanSheet
+          initial={editingPlan === 'new' ? null : editingPlan}
+          onClose={() => setEditingPlan(null)}
+          onSave={(plan) => {
+            savePlan(plan)
+            setEditingPlan(null)
+            onToast(`Saved "${plan.name}"`)
+          }}
+          onSaveAndStart={(plan) => {
+            savePlan(plan)
+            setEditingPlan(null)
+            onStartCustom(plan)
+          }}
         />
       )}
       {detail !== null && <ExerciseSheet id={detail} onClose={() => setDetail(null)} />}

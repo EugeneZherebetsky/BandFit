@@ -87,9 +87,11 @@ export function anchorNote(exerciseId: number, settings: Settings): string | nul
 }
 
 export function nextWorkout(sessions: Session[]): WorkoutId {
-  const last = sessions[sessions.length - 1]
-  if (!last) return 'A'
-  return last.workout === 'A' ? 'B' : 'A'
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    const w = sessions[i].workout
+    if (w === 'A' || w === 'B') return w === 'A' ? 'B' : 'A'
+  }
+  return 'A'
 }
 
 export function lastLogFor(
@@ -183,6 +185,12 @@ export function estimateMinutes(workout: WorkoutId, phase: PhaseId): number {
     for (const s of block) sec += sets * (45 + s.rest)
   }
   return Math.round(sec / 60 + 10)
+}
+
+export function estimateCustomMinutes(items: { sets: number; rest: number }[]): number {
+  let sec = 0
+  for (const item of items) sec += item.sets * (45 + item.rest)
+  return Math.max(5, Math.round(sec / 60 + 10))
 }
 
 export function exerciseName(id: number): string {

@@ -22,7 +22,7 @@ export function SessionOverview({
 }) {
   const current = session.stage === 'main' ? session.queue[session.cursor] : undefined
   return (
-    <Sheet title="Workout overview" eyebrow={`Workout ${session.workout}`} onClose={onClose} id="session-overview">
+    <Sheet title="Workout overview" eyebrow={session.planName ?? `Workout ${session.workout}`} onClose={onClose} id="session-overview">
       {toBlocks(session.slots).map((block) => (
         <div className={`card list ${block.length > 1 ? 'superset-rail' : ''}`} key={block[0].label}>
           {block.map((slot) => {

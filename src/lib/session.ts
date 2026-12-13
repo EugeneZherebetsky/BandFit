@@ -2,7 +2,7 @@ import { getExercise } from '../data/exercises'
 import { WORKOUTS, toBlocks } from '../data/program'
 import type { Slot } from '../data/program'
 import { isRecoverWeek, lastLogFor, resolveExercise, setsFor, weekInfo } from './progress'
-import type { ExerciseLog, Session, Settings, WorkoutId } from './types'
+import type { CustomPlan, ExerciseLog, Session, SessionKind, Settings, WorkoutId } from './types'
 
 export type Stage = 'safety' | 'warmup' | 'main' | 'cooldown' | 'finish'
 
@@ -21,7 +21,9 @@ export interface RestState {
 
 export interface ActiveSession {
   id: string
-  workout: WorkoutId
+  workout: SessionKind
+  planId?: string
+  planName?: string
   week: number
   startedAt: number
   pausedAt: number | null
@@ -99,6 +101,60 @@ export function createSession(
   }
 }
 
+export function createCustomSession(
+  plan: CustomPlan,
+  sessions: Session[],
+  settings: Settings,
+  warmupLen: number,
+  cooldownLen: number,
+): ActiveSession {
+  const info = weekInfo(settings.programStart)
+  const slots: Slot[] = plan.items.map((item, i) => {
+    const ex = getExercise(item.exerciseId)
+    return {
+      label: String(i + 1),
+      exerciseId: item.exerciseId,
+      target: ex.group,
+      minSets: item.sets,
+      maxSets: item.sets,
+      repMin: item.repMin,
+      repMax: item.repMax,
+      per: item.per,
+      rest: item.rest,
+    }
+  })
+  const exercises: ExerciseLog[] = slots.map((slot) => {
+    const last = lastLogFor(sessions, slot.exerciseId, { skipRecover: true }) ?? lastLogFor(sessions, slot.exerciseId)
+    const ex = getExercise(slot.exerciseId)
+    return {
+      slotId: slot.label,
+      exerciseId: slot.exerciseId,
+      sets: Array.from({ length: slot.maxSets }, (_, k) => {
+        const prev = last?.log.sets[Math.min(k, last.log.sets.length - 1)]
+        return { reps: prev?.reps ?? slot.repMin, band: prev?.band ?? ex.band, done: false }
+      }),
+    }
+  })
+  return {
+    id: crypto.randomUUID(),
+    workout: 'Custom',
+    planId: plan.id,
+    planName: plan.name,
+    week: info.week,
+    startedAt: Date.now(),
+    pausedAt: null,
+    pausedMs: 0,
+    stage: settings.showSafetyCheck ? 'safety' : 'warmup',
+    warmup: Array(warmupLen).fill(false),
+    cooldown: Array(cooldownLen).fill(false),
+    slots,
+    exercises,
+    queue: buildQueue(slots, exercises),
+    cursor: 0,
+    rest: null,
+  }
+}
+
 export function elapsedMs(s: ActiveSession, now: number): number {
   const end = s.pausedAt ?? now
   return Math.max(0, end - s.startedAt - s.pausedMs)
@@ -108,6 +164,8 @@ export function toSession(s: ActiveSession, now: number, effort = s.effort, note
   return {
     id: s.id,
     workout: s.workout,
+    ...(s.planId ? { planId: s.planId } : {}),
+    ...(s.planName ? { planName: s.planName } : {}),
     startedAt: s.startedAt,
     endedAt: now,
     durationSec: Math.round(elapsedMs(s, now) / 1000),
