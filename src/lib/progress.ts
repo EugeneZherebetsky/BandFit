@@ -1,0 +1,180 @@
+import { getExercise } from '../data/exercises'
+import { PHASES, WORKOUTS, slotKey, toBlocks } from '../data/program'
+import type { Phase, PhaseId, Slot } from '../data/program'
+import type { ExerciseLog, Session, Settings, WorkoutId } from './types'
+
+const DAY = 86_400_000
+
+export function todayISO(d = new Date()): string {
+  const y = d.getFullYear()
+  const m = String(d.getMonth() + 1).padStart(2, '0')
+  const day = String(d.getDate()).padStart(2, '0')
+  return `${y}-${m}-${day}`
+}
+
+export function parseISO(iso: string): Date {
+  const [y, m, d] = iso.split('-').map(Number)
+  return new Date(y, m - 1, d)
+}
+
+/** Monday 00:00 of the week containing `d`. */
+export function startOfWeek(d: Date): Date {
+  const x = new Date(d.getFullYear(), d.getMonth(), d.getDate())
+  const dow = (x.getDay() + 6) % 7
+  x.setDate(x.getDate() - dow)
+  return x
+}
+
+export interface WeekInfo {
+  /** Absolute week since program start (1-based). */
+  week: number
+  /** Week inside the 8-week plan (1–8). After week 8 the plan restarts at week 3. */
+  planWeek: number
+  cycle: number
+  phase: Phase
+}
+
+export function phaseForPlanWeek(planWeek: number): PhaseId {
+  if (planWeek <= 2) return 'learn'
+  if (planWeek <= 6) return 'build'
+  if (planWeek === 7) return 'push'
+  return 'recover'
+}
+
+export function weekInfo(programStart: string | null, at = new Date()): WeekInfo {
+  if (!programStart) return { week: 1, planWeek: 1, cycle: 1, phase: PHASES.learn }
+  const start = parseISO(programStart)
+  const days = Math.floor((startOfDay(at).getTime() - start.getTime()) / DAY)
+  const week = Math.max(1, Math.floor(days / 7) + 1)
+  let planWeek = week
+  let cycle = 1
+  if (week > 8) {
+    // Weeks 3–8 repeat with heavier bands.
+    const k = week - 9
+    planWeek = (k % 6) + 3
+    cycle = Math.floor(k / 6) + 2
+  }
+  return { week, planWeek, cycle, phase: PHASES[phaseForPlanWeek(planWeek)] }
+}
+
+function startOfDay(d: Date): Date {
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate())
+}
+
+export function setsFor(slot: Slot, phase: PhaseId): number {
+  if (phase === 'learn' || phase === 'recover') return Math.min(2, slot.maxSets)
+  return slot.maxSets
+}
+
+/** Exercise actually performed in a slot, honoring swaps and the door-anchor setting. */
+export function resolveExercise(workout: WorkoutId, slot: Slot, settings: Settings): number {
+  const chosen = settings.swaps[slotKey(workout, slot)]
+  let id = chosen && slot.swaps?.includes(chosen) ? chosen : slot.exerciseId
+  if (!settings.hasDoorAnchor && id === 9) id = 5
+  return id
+}
+
+export function anchorNote(exerciseId: number, settings: Settings): string | null {
+  if (settings.hasDoorAnchor) return null
+  if (exerciseId === 22) return 'No anchor: loop the band around a sturdy post or a heavy table leg.'
+  if (exerciseId === 24) return 'No anchor: do it without the band.'
+  return null
+}
+
+export function nextWorkout(sessions: Session[]): WorkoutId {
+  const last = sessions[sessions.length - 1]
+  if (!last) return 'A'
+  return last.workout === 'A' ? 'B' : 'A'
+}
+
+export function lastLogFor(sessions: Session[], exerciseId: number): { log: ExerciseLog; session: Session } | null {
+  for (let i = sessions.length - 1; i >= 0; i--) {
+    const s = sessions[i]
+    const log = s.exercises.find((e) => e.exerciseId === exerciseId && e.sets.some((x) => x.done))
+    if (log) return { log, session: s }
+  }
+  return null
+}
+
+export function historyFor(sessions: Session[], exerciseId: number) {
+  const points: { at: number; totalReps: number; bestReps: number; band: number; sets: number }[] = []
+  for (const s of sessions) {
+    for (const e of s.exercises) {
+      if (e.exerciseId !== exerciseId) continue
+      const done = e.sets.filter((x) => x.done)
+      if (!done.length) continue
+      points.push({
+        at: s.startedAt,
+        totalReps: done.reduce((a, x) => a + x.reps, 0),
+        bestReps: Math.max(...done.map((x) => x.reps)),
+        band: Math.max(...done.map((x) => x.band)),
+        sets: done.length,
+      })
+    }
+  }
+  return points
+}
+
+/** The guide: "Once you hit the top of the rep range on every set, make it harder." */
+export function hitTopOfRange(log: ExerciseLog, repMax: number): boolean {
+  const done = log.sets.filter((s) => s.done)
+  return done.length >= 2 && done.length === log.sets.length && done.every((s) => s.reps >= repMax)
+}
+
+export interface ProgressHint {
+  slot: Slot
+  exerciseId: number
+  workout: WorkoutId
+}
+
+export function progressHints(sessions: Session[], settings: Settings): ProgressHint[] {
+  const out: ProgressHint[] = []
+  for (const w of ['A', 'B'] as WorkoutId[]) {
+    for (const slot of WORKOUTS[w].slots) {
+      const id = resolveExercise(w, slot, settings)
+      const last = lastLogFor(sessions, id)
+      if (last && hitTopOfRange(last.log, slot.repMax)) out.push({ slot, exerciseId: id, workout: w })
+    }
+  }
+  return out
+}
+
+export function sessionsInWeek(sessions: Session[], weekStart: Date): Session[] {
+  const a = weekStart.getTime()
+  const b = a + 7 * DAY
+  return sessions.filter((s) => s.startedAt >= a && s.startedAt < b)
+}
+
+/** Consecutive weeks (ending this week or last week) with at least `goal` sessions. */
+export function weekStreak(sessions: Session[], goal = 3, now = new Date()): number {
+  let wk = startOfWeek(now)
+  let streak = 0
+  if (sessionsInWeek(sessions, wk).length < goal) wk = new Date(wk.getTime() - 7 * DAY)
+  while (sessionsInWeek(sessions, wk).length >= goal) {
+    streak++
+    wk = new Date(wk.getTime() - 7 * DAY)
+  }
+  return streak
+}
+
+export function totalReps(s: Session): number {
+  return s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0), 0)
+}
+
+export function doneSets(s: Session): number {
+  return s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.done).length, 0)
+}
+
+export function estimateMinutes(workout: WorkoutId, phase: PhaseId): number {
+  // ~45 s per set + prescribed rest + 10 min warm-up/cool-down.
+  let sec = 0
+  for (const block of toBlocks(WORKOUTS[workout].slots)) {
+    const sets = Math.max(...block.map((s) => setsFor(s, phase)))
+    for (const s of block) sec += sets * (45 + s.rest)
+  }
+  return Math.round(sec / 60 + 10)
+}
+
+export function exerciseName(id: number): string {
+  return getExercise(id).name
+}

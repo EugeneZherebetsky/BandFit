@@ -1,122 +1,103 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useCallback, useEffect, useState } from 'react'
+import { COOL_DOWN, WARM_UP } from './data/program'
+import { Icon } from './components/Icon'
+import type { IconName } from './components/Icon'
+import { StoreProvider } from './lib/StoreProvider'
+import { createSession } from './lib/session'
+import { useStore } from './lib/store'
+import { unlockAudio } from './lib/timer'
+import type { WorkoutId } from './lib/types'
+import { SessionView } from './session/SessionView'
+import { GuideView } from './views/GuideView'
+import { HistoryView } from './views/HistoryView'
+import { HomeView } from './views/HomeView'
+import { LibraryView } from './views/LibraryView'
+import { SettingsView } from './views/SettingsView'
 
-function App() {
-  const [count, setCount] = useState(0)
+type Tab = 'home' | 'library' | 'history' | 'guide' | 'settings'
+
+const NAV: { id: Tab; label: string; icon: IconName }[] = [
+  { id: 'home', label: 'Train', icon: 'home' },
+  { id: 'library', label: 'Exercises', icon: 'library' },
+  { id: 'history', label: 'History', icon: 'calendar' },
+  { id: 'guide', label: 'Guide', icon: 'book' },
+  { id: 'settings', label: 'Settings', icon: 'settings' },
+]
+
+function AppShell() {
+  const { settings, sessions, active, setActive } = useStore()
+  const [tab, setTab] = useState<Tab>('home')
+  const [sessionOpen, setSessionOpen] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+
+  const showToast = useCallback((msg: string) => {
+    setToast(msg)
+  }, [])
+
+  useEffect(() => {
+    if (!toast) return
+    const id = window.setTimeout(() => setToast(null), 2600)
+    return () => window.clearTimeout(id)
+  }, [toast])
+
+  const startWorkout = (w: WorkoutId) => {
+    unlockAudio()
+    if (active && active.workout !== w) {
+      if (!window.confirm(`You already have Workout ${active.workout} in progress. Replace it with Workout ${w}?`)) return
+    }
+    if (!active || active.workout !== w) {
+      setActive(createSession(w, sessions, settings, WARM_UP.length, COOL_DOWN.length))
+    }
+    setSessionOpen(true)
+  }
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="app">
+      <nav className="nav" aria-label="Main navigation">
+        <div className="nav-brand">
+          <span className="logo">
+            <Icon name="band" />
+          </span>
+          <span>BandFit</span>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
-        </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
+        {NAV.map((item) => (
+          <button
+            key={item.id}
+            type="button"
+            className="nav-btn"
+            id={`nav-${item.id}`}
+            aria-current={tab === item.id ? 'page' : undefined}
+            onClick={() => setTab(item.id)}
+          >
+            <Icon name={item.icon} />
+            <span>{item.label}</span>
+          </button>
+        ))}
+      </nav>
 
-      <div className="ticks"></div>
+      <main className="main">
+        {tab === 'home' && <HomeView onStart={startWorkout} onResume={() => setSessionOpen(true)} />}
+        {tab === 'library' && <LibraryView />}
+        {tab === 'history' && <HistoryView />}
+        {tab === 'guide' && <GuideView />}
+        {tab === 'settings' && <SettingsView onToast={showToast} />}
+      </main>
 
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
-        </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
+      {active && sessionOpen && <SessionView onMinimize={() => setSessionOpen(false)} />}
 
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      {toast && (
+        <div className="toast" role="status" aria-live="polite">
+          {toast}
+        </div>
+      )}
+    </div>
   )
 }
 
-export default App
+export default function App() {
+  return (
+    <StoreProvider>
+      <AppShell />
+    </StoreProvider>
+  )
+}
