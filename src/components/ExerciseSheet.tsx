@@ -1,4 +1,4 @@
-import { estimateExerciseKcal, formatSlugL, getAnyExercise, muscleIconUrl, useCatalog } from '../data/catalog'
+import { canonicalExerciseId, estimateExerciseKcal, formatSlugL, getAnyExercise, muscleIconUrl, useCatalog } from '../data/catalog'
 import { WORKOUTS } from '../data/program'
 import {
   anchorNoteL,
@@ -19,20 +19,22 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
   const { sessions, settings } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
-  const ex = getAnyExercise(id, lang)
+  const canonId = canonicalExerciseId(id)
+  const ex = getAnyExercise(canonId, lang)
   const groupTitle = localizeGroup(ex.group, lang, ex.group, '').title
-  const history = historyFor(sessions, id)
-  const last = lastLogFor(sessions, id)
-  const note = anchorNoteL(id, settings, lang)
+  const history = historyFor(sessions, canonId)
+  const last = lastLogFor(sessions, canonId)
+  const note = anchorNoteL(canonId, settings, lang)
 
-  const usedIn =
-    typeof id === 'number'
-      ? (['A', 'B'] as const).flatMap((w) =>
-          WORKOUTS[w].slots
-            .filter((s) => s.exerciseId === id || s.swaps?.includes(id))
-            .map((s) => ({ w, s, swap: s.exerciseId !== id })),
-        )
-      : []
+  const usedIn = (['A', 'B'] as const).flatMap((w) =>
+    WORKOUTS[w].slots
+      .filter(
+        (s) =>
+          canonicalExerciseId(s.exerciseId) === canonId ||
+          s.swaps?.some((sw) => canonicalExerciseId(sw) === canonId),
+      )
+      .map((s) => ({ w, s, swap: canonicalExerciseId(s.exerciseId) !== canonId })),
+  )
 
   const eyebrow = ex.isCore ? `#${ex.id} · ${groupTitle}` : `${ex.bandLabel} · ${groupTitle}`
   const kcal10 = estimateExerciseKcal(ex.met, 10)

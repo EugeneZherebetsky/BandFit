@@ -1,9 +1,8 @@
-import { exerciseImage, getExercise } from '../data/exercises'
+import { exerciseThumb, getAnyExercise, useCatalog } from '../data/catalog'
 import { COOL_DOWN_RU, WARM_UP_RU } from '../data/exercises.ru'
 import { COOL_DOWN, WARM_UP, WORKOUTS, slotKey, toBlocks } from '../data/program'
 import {
   anchorNoteL,
-  localizeExercise,
   localizePhase,
   localizeTarget,
   repsLabelL,
@@ -11,7 +10,7 @@ import {
 } from '../lib/i18n'
 import { estimateMinutes, resolveExercise, setsFor, weekInfo } from '../lib/progress'
 import { useStore } from '../lib/store'
-import type { WorkoutId } from '../lib/types'
+import type { ExerciseId, WorkoutId } from '../lib/types'
 import { Icon } from './Icon'
 import { Sheet } from './ui'
 
@@ -24,10 +23,11 @@ export function WorkoutPreview({
   workout: WorkoutId
   onClose: () => void
   onStart: () => void
-  onOpenExercise: (id: number) => void
+  onOpenExercise: (id: ExerciseId) => void
 }) {
   const { settings, updateSettings } = useStore()
   const { lang, ru, t } = useI18n()
+  useCatalog()
   const info = weekInfo(settings.programStart)
   const phase = localizePhase(info.phase, lang)
   const w = WORKOUTS[workout]
@@ -35,7 +35,7 @@ export function WorkoutPreview({
   const warmupItems = ru ? WARM_UP_RU : WARM_UP
   const cooldownItems = ru ? COOL_DOWN_RU : COOL_DOWN
 
-  const setSwap = (key: string, id: number) => updateSettings({ swaps: { ...settings.swaps, [key]: id } })
+  const setSwap = (key: string, id: ExerciseId) => updateSettings({ swaps: { ...settings.swaps, [key]: id } })
 
   return (
     <Sheet
@@ -76,10 +76,9 @@ export function WorkoutPreview({
               {block.map((slot) => {
                 const key = slotKey(workout, slot)
                 const id = resolveExercise(workout, slot, settings)
-                const ex = localizeExercise(getExercise(id), lang)
+                const ex = getAnyExercise(id, lang)
                 const note = anchorNoteL(id, settings, lang)
-                const options =
-                  slot.swaps && typeof slot.exerciseId === 'number' ? [slot.exerciseId, ...slot.swaps] : null
+                const options = slot.swaps ? [slot.exerciseId, ...slot.swaps] : null
                 return (
                   <div className="list-item" key={slot.label} style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
                     <span className="slot-label">{slot.label}</span>
@@ -101,25 +100,29 @@ export function WorkoutPreview({
                       {note && <div className="tiny" style={{ color: 'var(--info)', marginTop: 4 }}>{note}</div>}
                       {!settings.hasDoorAnchor && slot.exerciseId === 9 && (
                         <div className="tiny" style={{ color: 'var(--info)', marginTop: 4 }}>
-                          {t('No door anchor: swapped in Pull-Aparts (#5).', 'Без дверного якоря: заменено на разведение ленты (№5).')}
+                          {t('No door anchor: swapped in Band Pull-Apart.', 'Без дверного якоря: заменено на Band Pull-Apart.')}
                         </div>
                       )}
                     </button>
-                    <img className="thumb" src={exerciseImage(id)} alt="" loading="lazy" />
+                    <img className="thumb" src={exerciseThumb(id)} alt="" loading="lazy" />
                     {options && !(slot.exerciseId === 9 && !settings.hasDoorAnchor) && (
                       <div style={{ flexBasis: '100%', paddingLeft: 44, marginTop: 4 }}>
                         <div className="seg" role="group" aria-label={t('Choose variation', 'Выбор варианта')}>
-                          {options.map((o) => (
-                            <button
-                              key={o}
-                              type="button"
-                              aria-pressed={id === o}
-                              onClick={() => setSwap(key, o)}
-                              id={`swap-${workout}-${slot.label}-${o}`}
-                            >
-                              #{o} {localizeExercise(getExercise(o), lang).name.replace(/^(Standing|Banded|Bent-Over) /, '')}
-                            </button>
-                          ))}
+                          {options.map((o) => {
+                            const oEx = getAnyExercise(o, lang)
+                            return (
+                              <button
+                                key={String(o)}
+                                type="button"
+                                aria-pressed={id === o}
+                                onClick={() => setSwap(key, o)}
+                                id={`swap-${workout}-${slot.label}-${o}`}
+                              >
+                                {typeof o === 'number' ? `#${o} ` : ''}
+                                {oEx.name.replace(/^(Standing|Banded|Bent-Over) /, '')}
+                              </button>
+                            )
+                          })}
                         </div>
                       </div>
                     )}

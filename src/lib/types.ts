@@ -118,7 +118,7 @@ export interface Settings {
   /** Color theme preference. */
   theme: Theme
   /** slotKey (e.g. "A-2") → exercise id chosen from the swap-ins. */
-  swaps: Record<string, number>
+  swaps: Record<string, ExerciseId>
   showSafetyCheck: boolean
 }
 

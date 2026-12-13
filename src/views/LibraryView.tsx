@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { allCatalogUnified, allCoreUnified, formatSlugL, useCatalog } from '../data/catalog'
+import { CORE_COUNT, allCatalogUnified, allCoreUnified, formatSlugL, useCatalog } from '../data/catalog'
 import type { UnifiedExercise } from '../data/catalog'
 import { MUSCLE_GROUPS } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
@@ -52,7 +52,16 @@ export function LibraryView() {
       if (c.equipment === 'kettlebell') kettlebell += 1
       if (c.category === 'stretching') stretching += 1
     }
-    return { total: 24 + catalogItems.length, core: 24, bodyweight, bands, dumbbell, barbell, kettlebell, stretching }
+    return {
+      total: CORE_COUNT + catalogItems.length,
+      core: CORE_COUNT,
+      bodyweight,
+      bands,
+      dumbbell,
+      barbell,
+      kettlebell,
+      stretching,
+    }
   }, [catalogItems])
 
   const filtered = useMemo(() => {
@@ -156,7 +165,7 @@ export function LibraryView() {
           onChange={(e) => selectEquip(e.target.value)}
         >
           <option value="all">{t('All equipment (64+)', 'Всё оборудование (64+)')}</option>
-          <option value="core">{t('Core BandFit Guide (24)', 'Базовый гид BandFit (24)')}</option>
+          <option value="core">{t(`Core BandFit Guide (${CORE_COUNT})`, `Базовый гид BandFit (${CORE_COUNT})`)}</option>
           {equipmentOptions.map(([slug, n]) => (
             <option key={slug} value={slug}>
               {formatSlugL(slug, lang)} ({n})

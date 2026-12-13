@@ -499,8 +499,8 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
             RepDB (repdb.co)
           </a>
           {t(
-            ' (Free Tier: 708 exercises, 1,231 flat WebP illustrations, 29 muscle icons, 64 equipment icons, and MET values — 100% self-hosted) alongside the 24-exercise Full-Body Resistance Band Workout Guide.',
-            ' (бесплатная редакция: 708 упражнений, 1 231 иллюстрация WebP, 29 иконок мышц, 64 иконки оборудования и MET для расчёта калорий — полностью локально) вместе с базовым руководством из 24 упражнений с резиновой лентой.',
+            ' (Free Tier: 708 exercises, 1,231 flat WebP illustrations, 29 muscle icons, 64 equipment icons, and MET values — 100% self-hosted) alongside 16 unique Full-Body Resistance Band Guide exercises.',
+            ' (бесплатная редакция: 708 упражнений, 1 231 иллюстрация WebP, 29 иконок мышц, 64 иконки оборудования и MET для расчёта калорий — полностью локально) вместе с 16 уникальными базовыми упражнениями с резиновой лентой.',
           )}
         </p>
       </section>
