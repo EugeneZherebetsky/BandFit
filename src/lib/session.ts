@@ -138,12 +138,17 @@ export function createCustomSession(
       exerciseId: slot.exerciseId,
       sets: Array.from({ length: slot.maxSets }, (_, k) => {
         const prev = last?.log.sets[Math.min(k, last.log.sets.length - 1)]
-        const useWeight = item.loadType === 'weight' || (item.loadType === undefined && !!prev?.weight)
+        const inferredLoadType =
+          item.loadType ??
+          prev?.loadType ??
+          (prev?.weight ? 'weight' : !ex.isCore && ex.equipmentSlug === 'bodyweight' ? 'bodyweight' : 'band')
+        const useWeight = inferredLoadType === 'weight'
         const weight = useWeight ? (item.weight ?? prev?.weight) : undefined
         const weightUnit = item.weightUnit ?? prev?.weightUnit ?? settings.weightUnit
         const band = item.band ?? prev?.band ?? ex.band
         return {
           reps: prev?.reps ?? slot.repMin,
+          ...(inferredLoadType === 'bodyweight' ? { loadType: 'bodyweight' as const } : {}),
           band,
           ...(weight ? { weight, weightUnit } : {}),
           done: false,

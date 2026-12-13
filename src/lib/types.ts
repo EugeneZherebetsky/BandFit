@@ -1,7 +1,7 @@
 /** 0 Light · 1 Light–Medium · 2 Medium · 3 Medium–Heavy · 4 Heavy · 5 Doubled / extra heavy */
 export type BandLevel = 0 | 1 | 2 | 3 | 4 | 5
 export type WeightUnit = 'kg' | 'lb'
-export type LoadType = 'band' | 'weight'
+export type LoadType = 'band' | 'weight' | 'bodyweight'
 
 export const MAX_CUSTOM_PLANS = 10
 
@@ -18,7 +18,8 @@ export function bandLabel(b: number): string {
   return BAND_LEVELS[b]?.label ?? '—'
 }
 
-export function formatLoad(set: Pick<SetLog, 'band' | 'weight' | 'weightUnit'>): string {
+export function formatLoad(set: Pick<SetLog, 'loadType' | 'band' | 'weight' | 'weightUnit'>): string {
+  if (set.loadType === 'bodyweight') return 'Bodyweight'
   if (typeof set.weight === 'number' && Number.isFinite(set.weight) && set.weight > 0) {
     const num = Number.isInteger(set.weight) ? String(set.weight) : set.weight.toFixed(1).replace(/\.0$/, '')
     return `${num} ${set.weightUnit ?? 'kg'}`
@@ -39,6 +40,7 @@ export type SessionKind = WorkoutId | 'Custom'
 
 export interface SetLog {
   reps: number
+  loadType?: LoadType
   band: BandLevel
   /** Optional free-weight load (when using dumbbells/weights instead of a band). */
   weight?: number

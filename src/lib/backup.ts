@@ -21,10 +21,16 @@ function isCalendarDate(v: unknown): v is string {
 
 function toSet(v: unknown): SetLog | null {
   if (!isObj(v) || !isInt(v.reps, 0, 1000) || !isInt(v.band, 0, 5) || typeof v.done !== 'boolean') return null
-  const weight = isNum(v.weight) && v.weight > 0 && v.weight <= 1000 ? Math.round(v.weight * 10) / 10 : undefined
+  const loadType =
+    v.loadType === 'weight' || v.loadType === 'band' || v.loadType === 'bodyweight' ? v.loadType : undefined
+  const weight =
+    loadType !== 'bodyweight' && isNum(v.weight) && v.weight > 0 && v.weight <= 1000
+      ? Math.round(v.weight * 10) / 10
+      : undefined
   const weightUnit = v.weightUnit === 'kg' || v.weightUnit === 'lb' ? v.weightUnit : undefined
   return {
     reps: v.reps,
+    ...(loadType ? { loadType } : {}),
     band: v.band as BandLevel,
     ...(weight !== undefined ? { weight, weightUnit: weightUnit ?? 'kg' } : {}),
     done: v.done,
@@ -42,9 +48,13 @@ function toPlanItem(v: unknown): CustomPlanItem | null {
   if (!isObj(v) || !isExerciseId(v.exerciseId)) return null
   if (!isInt(v.sets, 1, 10) || !isInt(v.repMin, 1, 200) || !isInt(v.repMax, 1, 200) || !isInt(v.rest, 0, 600)) return null
   const per = v.per === 'side' || v.per === 'leg' ? v.per : ''
-  const loadType = v.loadType === 'weight' || v.loadType === 'band' ? v.loadType : undefined
+  const loadType =
+    v.loadType === 'weight' || v.loadType === 'band' || v.loadType === 'bodyweight' ? v.loadType : undefined
   const band = isInt(v.band, 0, 5) ? (v.band as BandLevel) : undefined
-  const weight = isNum(v.weight) && v.weight > 0 && v.weight <= 1000 ? Math.round(v.weight * 10) / 10 : undefined
+  const weight =
+    loadType !== 'bodyweight' && isNum(v.weight) && v.weight > 0 && v.weight <= 1000
+      ? Math.round(v.weight * 10) / 10
+      : undefined
   const weightUnit = v.weightUnit === 'kg' || v.weightUnit === 'lb' ? v.weightUnit : undefined
   return {
     exerciseId: v.exerciseId,

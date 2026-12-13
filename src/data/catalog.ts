@@ -182,6 +182,15 @@ function flatImagesFor(c: RepDbExercise): string[] {
   return list
 }
 
+const ANCHOR_CUE_RE = /\b(anchor|door|attach|loop.{0,20}(bar|post|pole|rack|rig|overhead|frame|fixed point))\b/i
+
+function repdbNeedsAnchor(c: RepDbExercise): boolean {
+  if (c.equipment === 'suspension_trainer') return true
+  if (c.equipment !== 'resistance_band' && c.equipment !== 'loop_band') return false
+  const text = [c.description_en ?? '', ...(c.instructions_en ?? []), ...(c.tips_en ?? [])].join(' ')
+  return ANCHOR_CUE_RE.test(text)
+}
+
 function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
   const eqSlug = c.equipment ?? 'bodyweight'
   const eqLabel = formatSlugL(eqSlug, lang)
@@ -229,7 +238,7 @@ function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
     tips,
     bandLabel: eqLabel,
     band: eqSlug === 'resistance_band' || eqSlug === 'loop_band' ? 2 : 0,
-    needsAnchor: false,
+    needsAnchor: repdbNeedsAnchor(c),
     isNew: false,
     unilateral: c.is_unilateral,
     met: typeof c.met === 'number' && Number.isFinite(c.met) ? c.met : 4.0,

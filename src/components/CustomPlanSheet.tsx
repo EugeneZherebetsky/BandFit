@@ -50,6 +50,7 @@ function defaultItemFor(exerciseId: ExerciseId): CustomPlanItem {
     }
   }
   const preferWeight = WEIGHTED_EQUIPMENT.has(ex.equipmentSlug)
+  const preferBodyweight = !ex.isCore && ex.equipmentSlug === 'bodyweight'
   return {
     exerciseId,
     sets: 3,
@@ -57,8 +58,8 @@ function defaultItemFor(exerciseId: ExerciseId): CustomPlanItem {
     repMax: 15,
     per: ex.unilateral ? 'side' : '',
     rest: 60,
-    loadType: preferWeight ? 'weight' : 'band',
-    band: ex.band,
+    loadType: preferBodyweight ? 'bodyweight' : preferWeight ? 'weight' : 'band',
+    ...(preferBodyweight ? {} : { band: ex.band }),
     ...(preferWeight ? { weight: 10 } : {}),
   }
 }
@@ -377,22 +378,32 @@ export function CustomPlanSheet({
                     <div className="seg" role="group" aria-label={t('Load type', 'Тип нагрузки')}>
                       <button
                         type="button"
-                        style={{ padding: '5px 12px', fontSize: '0.8rem' }}
+                        style={{ padding: '5px 10px', fontSize: '0.8rem' }}
+                        aria-pressed={loadType === 'bodyweight'}
+                        onClick={() => updateItem(i, { loadType: 'bodyweight', weight: undefined })}
+                      >
+                        {t('Bodyweight', 'Свой вес')}
+                      </button>
+                      <button
+                        type="button"
+                        style={{ padding: '5px 10px', fontSize: '0.8rem' }}
                         aria-pressed={loadType === 'band'}
-                        onClick={() => updateItem(i, { loadType: 'band', weight: undefined })}
+                        onClick={() => updateItem(i, { loadType: 'band', weight: undefined, band: item.band ?? ex.band })}
                       >
                         {t('Band', 'Лента')}
                       </button>
                       <button
                         type="button"
-                        style={{ padding: '5px 12px', fontSize: '0.8rem' }}
+                        style={{ padding: '5px 10px', fontSize: '0.8rem' }}
                         aria-pressed={loadType === 'weight'}
                         onClick={() => updateItem(i, { loadType: 'weight', weight: item.weight ?? 10, weightUnit: unit })}
                       >
                         {t('Weight', 'Вес')}
                       </button>
                     </div>
-                    {loadType === 'band' ? (
+                    {loadType === 'bodyweight' ? (
+                      <span className="tiny muted">{t('No external load', 'Без отягощения')}</span>
+                    ) : loadType === 'band' ? (
                       <select
                         className="input grow"
                         style={{ padding: '6px 10px', fontSize: '0.85rem', borderRadius: 10 }}

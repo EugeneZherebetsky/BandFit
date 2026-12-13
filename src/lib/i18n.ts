@@ -77,7 +77,8 @@ export function unitLabel(unit: WeightUnit, lang: Language): string {
   return unit
 }
 
-export function formatLoadL(set: Pick<SetLog, 'band' | 'weight' | 'weightUnit'>, lang: Language): string {
+export function formatLoadL(set: Pick<SetLog, 'loadType' | 'band' | 'weight' | 'weightUnit'>, lang: Language): string {
+  if (set.loadType === 'bodyweight') return lang === 'ru' ? 'Свой вес' : 'Bodyweight'
   if (typeof set.weight === 'number' && Number.isFinite(set.weight) && set.weight > 0) {
     const num = Number.isInteger(set.weight) ? String(set.weight) : set.weight.toFixed(1).replace(/\.0$/, '')
     return `${num} ${unitLabel(set.weightUnit ?? 'kg', lang)}`
