@@ -34,6 +34,8 @@ export interface ActiveSession {
   queue: Step[]
   cursor: number
   rest: RestState | null
+  effort?: number
+  notes?: string
 }
 
 export function buildQueue(slots: Slot[], exercises: ExerciseLog[]): Step[] {
@@ -99,7 +101,7 @@ export function elapsedMs(s: ActiveSession, now: number): number {
   return Math.max(0, end - s.startedAt - s.pausedMs)
 }
 
-export function toSession(s: ActiveSession, now: number, effort?: number, notes?: string): Session {
+export function toSession(s: ActiveSession, now: number, effort = s.effort, notes = s.notes): Session {
   return {
     id: s.id,
     workout: s.workout,

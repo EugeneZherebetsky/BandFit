@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import type { ReactNode } from 'react'
+import { todayISO } from './progress'
 import { STORAGE_KEYS, StoreContext, readJSON } from './store'
 import type { Store } from './store'
 import type { ActiveSession } from './session'
@@ -27,7 +28,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const saveSession = useCallback((s: Session) => {
     setSessions((list) => [...list.filter((x) => x.id !== s.id), s].sort((a, b) => a.startedAt - b.startedAt))
-    setSettings((cur) => (cur.programStart ? cur : { ...cur, programStart: new Date(s.startedAt).toISOString().slice(0, 10) }))
+    setSettings((cur) => (cur.programStart ? cur : { ...cur, programStart: todayISO(new Date(s.startedAt)) }))
   }, [])
 
   const deleteSession = useCallback((id: string) => setSessions((list) => list.filter((x) => x.id !== id)), [])

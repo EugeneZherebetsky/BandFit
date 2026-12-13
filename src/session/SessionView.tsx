@@ -27,8 +27,6 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
   const { active, setActive, settings, sessions, saveSession, updateSettings } = useStore()
   const [overview, setOverview] = useState(false)
   const [detail, setDetail] = useState<number | null>(null)
-  const [effort, setEffort] = useState<number | undefined>()
-  const [notes, setNotes] = useState('')
   const now = useNow(250, !!active && active.pausedAt === null && active.stage !== 'finish')
   useWakeLock(settings.keepAwake && !!active)
 
@@ -83,7 +81,7 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
 
   const finishAndSave = () => {
     const t = Date.now()
-    saveSession(toSession(s, t, effort, notes))
+    saveSession(toSession(s, t))
     setActive(null)
   }
 
@@ -286,10 +284,10 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
               now={now}
               doneSetsCount={doneSetsCount}
               totalSets={totalSets}
-              effort={effort}
-              setEffort={setEffort}
-              notes={notes}
-              setNotes={setNotes}
+              effort={s.effort}
+              setEffort={(n) => update((x) => void (x.effort = n))}
+              notes={s.notes ?? ''}
+              setNotes={(v) => update((x) => void (x.notes = v))}
             />
           )}
         </div>
