@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { exerciseThumb, getAnyExercise, useCatalog } from '../data/catalog'
+import { getAnyExercise, useCatalog } from '../data/catalog'
 import { WEEK_DAYS_RU } from '../data/exercises.ru'
 import { WEEK_PLAN, WORKOUTS } from '../data/program'
 import { AuthSheet } from '../components/AuthSheet'
@@ -19,7 +19,6 @@ import {
   nextWorkout,
   phaseForPlanWeek,
   progressHints,
-  resolveExercise,
   sessionsInWeek,
   startOfWeek,
   todayISO,
@@ -45,7 +44,6 @@ export function HomeView({
   const { user, authLoading, settings, sessions, customPlans, active, savePlan, deletePlan } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
-  const [selected, setSelected] = useState<WorkoutId | null>(null)
   const [preview, setPreview] = useState<WorkoutId | null>(null)
   const [detail, setDetail] = useState<ExerciseId | null>(null)
   const [editingPlan, setEditingPlan] = useState<CustomPlan | 'new' | null>(null)
@@ -54,12 +52,8 @@ export function HomeView({
   const now = useNow(1000, !!active && active.pausedAt === null)
 
   const suggested = nextWorkout(sessions)
-  const current = selected ?? suggested
   const info = weekInfo(settings.programStart, today)
   const phase = localizePhase(info.phase, lang)
-  const w = WORKOUTS[current]
-  const wName = t(w.name, `Тренировка ${current}`)
-  const est = estimateMinutes(current, info.phase.id)
 
   const wkStart = startOfWeek(today)
   const thisWeek = sessionsInWeek(sessions, wkStart)
@@ -81,8 +75,6 @@ export function HomeView({
     return oddWeek ? 'A' : 'B'
   })
 
-  const previewIds = w.slots.slice(0, 6).map((slot) => resolveExercise(current, slot, settings))
-
   return (
     <div className="page" id="page-home">
       <header className="page-head">
@@ -91,20 +83,7 @@ export function HomeView({
             {user ? `${user.displayName} · ` : ''}
             {t(`Week ${info.week} · ${phase.name} phase`, `Неделя ${info.week} · фаза «${phase.name}»`)}
           </span>
-          <h1>{t('Full-Body Band', 'Тренировка с лентой')}</h1>
-        </div>
-        <div className="seg" role="group" aria-label={t('Choose workout', 'Выбор тренировки')}>
-          {(['A', 'B'] as WorkoutId[]).map((id) => (
-            <button
-              key={id}
-              type="button"
-              id={`select-workout-${id}`}
-              aria-pressed={current === id}
-              onClick={() => setSelected(id)}
-            >
-              {t(`Workout ${id}`, `Тренировка ${id}`)}
-            </button>
-          ))}
+          <h1>{t('BandFit', 'BandFit')}</h1>
         </div>
       </header>
 
@@ -171,36 +150,6 @@ export function HomeView({
           </span>
         </button>
       )}
-
-      <section className="hero">
-        <span className="eyebrow">
-          {current === suggested ? t('Up next', 'Следующая') : t('Selected', 'Выбрана')} · {pluralExercises(w.slots.length, lang)}
-        </span>
-        <h2>{wName}</h2>
-        <div className="hero-meta">
-          <span>
-            <Icon name="clock" /> ~{est} {t('min', 'мин')}
-          </span>
-          <span>
-            <Icon name="band" /> {phase.cue}
-          </span>
-        </div>
-
-        <div className="hero-strip" aria-hidden="true">
-          {previewIds.map((id) => (
-            <img key={String(id)} src={exerciseThumb(id)} alt="" loading="lazy" />
-          ))}
-        </div>
-
-        <div className="hero-actions">
-          <button type="button" className="btn btn-primary btn-lg" onClick={() => onStart(current)} id="start-workout">
-            <Icon name="play" /> {t(`Start ${w.name}`, `Начать тренировку ${current}`)}
-          </button>
-          <button type="button" className="btn btn-ghost btn-lg" onClick={() => setPreview(current)} id="open-preview">
-            {t('Preview & swaps', 'Состав и замены')}
-          </button>
-        </div>
-      </section>
 
       <section className="section">
         <div className="section-head">
@@ -411,6 +360,48 @@ export function HomeView({
             {t(`Starts automatically on your first saved workout (${todayISO()}).`, `Стартует автоматически после первой сохранённой тренировки (${todayISO()}).`)}
           </p>
         )}
+        <div className="list" style={{ marginTop: 12, borderTop: '1px solid var(--line-soft)', paddingTop: 6 }}>
+          {(['A', 'B'] as WorkoutId[]).map((wId) => {
+            const w = WORKOUTS[wId]
+            const isNext = wId === suggested
+            return (
+              <div className="list-item wrap" key={wId} style={{ padding: '10px 0', gap: 10 }}>
+                <span className="w-badge" data-w={wId}>
+                  {wId}
+                </span>
+                <div className="grow">
+                  <div className="row" style={{ gap: 6 }}>
+                    <span style={{ fontWeight: 750 }}>{t(w.name, `Тренировка ${wId}`)}</span>
+                    {isNext && <span className="tag tag-accent">{t('Up next', 'Следующая')}</span>}
+                  </div>
+                  <div className="small muted">
+                    {pluralExercises(w.slots.length, lang)} · ~{estimateMinutes(wId, info.phase.id)} {t('min', 'мин')}
+                  </div>
+                </div>
+                <div className="row" style={{ gap: 6 }}>
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    style={{ minHeight: 34, padding: '0 12px', fontSize: '0.82rem' }}
+                    id={`open-preview-${wId}`}
+                    onClick={() => setPreview(wId)}
+                  >
+                    {t('Preview', 'Состав')}
+                  </button>
+                  <button
+                    type="button"
+                    className={isNext ? 'btn btn-primary' : 'btn btn-ghost'}
+                    style={{ minHeight: 34, padding: '0 14px', fontSize: '0.84rem' }}
+                    id={`start-workout-${wId}`}
+                    onClick={() => onStart(wId)}
+                  >
+                    <Icon name="play" /> {t('Start', 'Начать')}
+                  </button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
       </section>
 
       {hints.length > 0 && (
