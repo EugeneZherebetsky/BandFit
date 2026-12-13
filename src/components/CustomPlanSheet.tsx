@@ -3,11 +3,14 @@ import { EXERCISES, MUSCLE_GROUPS, exerciseImage, getExercise } from '../data/ex
 import type { MuscleGroup } from '../data/exercises'
 import { WORKOUTS } from '../data/program'
 import { estimateCustomMinutes } from '../lib/progress'
-import type { CustomPlan, CustomPlanItem, WorkoutId } from '../lib/types'
+import { useStore } from '../lib/store'
+import { BAND_LEVELS } from '../lib/types'
+import type { BandLevel, CustomPlan, CustomPlanItem, WeightUnit, WorkoutId } from '../lib/types'
 import { Icon } from './Icon'
 import { Sheet } from './ui'
 
 function defaultItemFor(exerciseId: number): CustomPlanItem {
+  const ex = getExercise(exerciseId)
   // Prefer the standard program's defaults when the exercise is in Workout A or B.
   for (const w of ['A', 'B'] as WorkoutId[]) {
     const slot = WORKOUTS[w].slots.find((s) => s.exerciseId === exerciseId)
@@ -19,10 +22,12 @@ function defaultItemFor(exerciseId: number): CustomPlanItem {
         repMax: slot.repMax,
         per: slot.per,
         rest: slot.rest || 45,
+        loadType: 'band',
+        band: ex.band,
       }
     }
   }
-  return { exerciseId, sets: 3, repMin: 12, repMax: 15, per: '', rest: 60 }
+  return { exerciseId, sets: 3, repMin: 12, repMax: 15, per: '', rest: 60, loadType: 'band', band: ex.band }
 }
 
 function itemsFromWorkout(w: WorkoutId): CustomPlanItem[] {
@@ -33,6 +38,8 @@ function itemsFromWorkout(w: WorkoutId): CustomPlanItem[] {
     repMax: s.repMax,
     per: s.per,
     rest: s.rest,
+    loadType: 'band',
+    band: getExercise(s.exerciseId).band,
   }))
 }
 
@@ -49,6 +56,7 @@ export function CustomPlanSheet({
   onSave: (plan: CustomPlan) => void
   onSaveAndStart: (plan: CustomPlan) => void
 }) {
+  const { settings } = useStore()
   const [name, setName] = useState(initial?.name ?? '')
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [items, setItems] = useState<CustomPlanItem[]>(() => initial?.items.map((x) => ({ ...x })) ?? [])
@@ -188,6 +196,8 @@ export function CustomPlanSheet({
           <div className="card list">
             {items.map((item, i) => {
               const ex = getExercise(item.exerciseId)
+              const loadType = item.loadType ?? (item.weight ? 'weight' : 'band')
+              const unit = item.weightUnit ?? settings.weightUnit
               return (
                 <div className="list-item plan-item" key={`${item.exerciseId}-${i}`}>
                   <div className="row" style={{ width: '100%' }}>
@@ -295,6 +305,66 @@ export function CustomPlanSheet({
                         ))}
                       </select>
                     </label>
+                  </div>
+
+                  <div className="row wrap" style={{ gap: 8 }}>
+                    <div className="seg" role="group" aria-label="Load type">
+                      <button
+                        type="button"
+                        style={{ padding: '5px 12px', fontSize: '0.8rem' }}
+                        aria-pressed={loadType === 'band'}
+                        onClick={() => updateItem(i, { loadType: 'band', weight: undefined })}
+                      >
+                        Band
+                      </button>
+                      <button
+                        type="button"
+                        style={{ padding: '5px 12px', fontSize: '0.8rem' }}
+                        aria-pressed={loadType === 'weight'}
+                        onClick={() => updateItem(i, { loadType: 'weight', weight: item.weight ?? 10, weightUnit: unit })}
+                      >
+                        Weight
+                      </button>
+                    </div>
+                    {loadType === 'band' ? (
+                      <select
+                        className="input grow"
+                        style={{ padding: '6px 10px', fontSize: '0.85rem', borderRadius: 10 }}
+                        aria-label="Band resistance"
+                        value={item.band ?? ex.band}
+                        onChange={(e) => updateItem(i, { band: Number(e.target.value) as BandLevel })}
+                      >
+                        {BAND_LEVELS.map((b) => (
+                          <option key={b.level} value={b.level}>
+                            {b.label} band
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <div className="row grow" style={{ gap: 6 }}>
+                        <input
+                          type="number"
+                          min={0.5}
+                          max={1000}
+                          step={0.5}
+                          className="input num grow"
+                          style={{ padding: '6px 10px', fontSize: '0.85rem', borderRadius: 10 }}
+                          aria-label="Target weight"
+                          value={item.weight ?? 10}
+                          onChange={(e) => updateItem(i, { weight: Math.max(0.5, Number(e.target.value) || 0.5) })}
+                        />
+                        <select
+                          className="input"
+                          style={{ width: 72, padding: '6px 8px', fontSize: '0.85rem', borderRadius: 10 }}
+                          aria-label="Weight unit"
+                          value={unit}
+                          onChange={(e) => updateItem(i, { weightUnit: e.target.value as WeightUnit })}
+                        >
+                          <option value="kg">kg</option>
+                          <option value="lb">lb</option>
+                        </select>
+                      </div>
+                    )}
                   </div>
                 </div>
               )

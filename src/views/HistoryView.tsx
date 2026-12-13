@@ -6,7 +6,7 @@ import { Sheet } from '../components/ui'
 import { doneSets, totalReps } from '../lib/progress'
 import { useStore } from '../lib/store'
 import { fmtDate, fmtDuration } from '../lib/timer'
-import { bandLabel } from '../lib/types'
+import { formatLoad } from '../lib/types'
 import type { Session } from '../lib/types'
 
 const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
@@ -203,7 +203,7 @@ export function HistoryView() {
                       <div className="tiny muted">Skipped</div>
                     ) : (
                       <div className="small muted num">
-                        {done.map((x) => `${x.reps} (${bandLabel(x.band)})`).join(' · ')}
+                        {done.map((x) => `${x.reps} (${formatLoad(x)})`).join(' · ')}
                       </div>
                     )}
                   </div>

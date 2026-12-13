@@ -1,5 +1,9 @@
 /** 0 Light · 1 Light–Medium · 2 Medium · 3 Medium–Heavy · 4 Heavy · 5 Doubled / extra heavy */
 export type BandLevel = 0 | 1 | 2 | 3 | 4 | 5
+export type WeightUnit = 'kg' | 'lb'
+export type LoadType = 'band' | 'weight'
+
+export const MAX_CUSTOM_PLANS = 10
 
 export const BAND_LEVELS: { level: BandLevel; label: string; short: string }[] = [
   { level: 0, label: 'Light', short: 'L' },
@@ -14,12 +18,23 @@ export function bandLabel(b: number): string {
   return BAND_LEVELS[b]?.label ?? '—'
 }
 
+export function formatLoad(set: Pick<SetLog, 'band' | 'weight' | 'weightUnit'>): string {
+  if (typeof set.weight === 'number' && Number.isFinite(set.weight) && set.weight > 0) {
+    const num = Number.isInteger(set.weight) ? String(set.weight) : set.weight.toFixed(1).replace(/\.0$/, '')
+    return `${num} ${set.weightUnit ?? 'kg'}`
+  }
+  return bandLabel(set.band)
+}
+
 export type WorkoutId = 'A' | 'B'
 export type SessionKind = WorkoutId | 'Custom'
 
 export interface SetLog {
   reps: number
   band: BandLevel
+  /** Optional free-weight load (when using dumbbells/weights instead of a band). */
+  weight?: number
+  weightUnit?: WeightUnit
   done: boolean
 }
 
@@ -37,6 +52,11 @@ export interface CustomPlanItem {
   per: '' | 'side' | 'leg'
   /** Rest in seconds (0 = superset straight into next exercise). */
   rest: number
+  /** Preferred load mode for this exercise in the plan. */
+  loadType?: LoadType
+  band?: BandLevel
+  weight?: number
+  weightUnit?: WeightUnit
 }
 
 export interface CustomPlan {
@@ -76,6 +96,8 @@ export interface Settings {
   keepAwake: boolean
   /** Seconds added to (or removed from) every prescribed rest. */
   restOffset: number
+  /** Preferred unit when logging free weights. */
+  weightUnit: WeightUnit
   /** slotKey (e.g. "A-2") → exercise id chosen from the swap-ins. */
   swaps: Record<string, number>
   showSafetyCheck: boolean
@@ -88,6 +110,7 @@ export const DEFAULT_SETTINGS: Settings = {
   vibration: true,
   keepAwake: true,
   restOffset: 0,
+  weightUnit: 'kg',
   swaps: {},
   showSafetyCheck: true,
 }

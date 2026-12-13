@@ -19,7 +19,14 @@ function isCalendarDate(v: unknown): v is string {
 
 function toSet(v: unknown): SetLog | null {
   if (!isObj(v) || !isInt(v.reps, 0, 1000) || !isInt(v.band, 0, 5) || typeof v.done !== 'boolean') return null
-  return { reps: v.reps, band: v.band as BandLevel, done: v.done }
+  const weight = isNum(v.weight) && v.weight > 0 && v.weight <= 1000 ? Math.round(v.weight * 10) / 10 : undefined
+  const weightUnit = v.weightUnit === 'kg' || v.weightUnit === 'lb' ? v.weightUnit : undefined
+  return {
+    reps: v.reps,
+    band: v.band as BandLevel,
+    ...(weight !== undefined ? { weight, weightUnit: weightUnit ?? 'kg' } : {}),
+    done: v.done,
+  }
 }
 
 function toExerciseLog(v: unknown): ExerciseLog | null {
@@ -33,6 +40,10 @@ function toPlanItem(v: unknown): CustomPlanItem | null {
   if (!isObj(v) || !EXERCISE_IDS.has(v.exerciseId as number)) return null
   if (!isInt(v.sets, 1, 10) || !isInt(v.repMin, 1, 200) || !isInt(v.repMax, 1, 200) || !isInt(v.rest, 0, 600)) return null
   const per = v.per === 'side' || v.per === 'leg' ? v.per : ''
+  const loadType = v.loadType === 'weight' || v.loadType === 'band' ? v.loadType : undefined
+  const band = isInt(v.band, 0, 5) ? (v.band as BandLevel) : undefined
+  const weight = isNum(v.weight) && v.weight > 0 && v.weight <= 1000 ? Math.round(v.weight * 10) / 10 : undefined
+  const weightUnit = v.weightUnit === 'kg' || v.weightUnit === 'lb' ? v.weightUnit : undefined
   return {
     exerciseId: v.exerciseId as number,
     sets: v.sets,
@@ -40,6 +51,9 @@ function toPlanItem(v: unknown): CustomPlanItem | null {
     repMax: Math.max(v.repMin, v.repMax),
     per,
     rest: v.rest,
+    ...(loadType ? { loadType } : {}),
+    ...(band !== undefined ? { band } : {}),
+    ...(weight !== undefined ? { weight, weightUnit: weightUnit ?? 'kg' } : {}),
   }
 }
 
@@ -119,6 +133,7 @@ export function cleanSettings(v: unknown): Settings {
     if (typeof v[k] === 'boolean') out[k] = v[k]
   }
   if (isInt(v.restOffset, -600, 600)) out.restOffset = v.restOffset
+  if (v.weightUnit === 'kg' || v.weightUnit === 'lb') out.weightUnit = v.weightUnit
   if (isObj(v.swaps)) {
     for (const [key, id] of Object.entries(v.swaps)) if (EXERCISE_IDS.has(id as number)) out.swaps[key] = id as number
   }

@@ -3,7 +3,7 @@ import { repsLabel, toBlocks } from '../data/program'
 import { Icon } from '../components/Icon'
 import { Sheet } from '../components/ui'
 import type { ActiveSession } from '../lib/session'
-import { bandLabel } from '../lib/types'
+import { formatLoad } from '../lib/types'
 
 export function SessionOverview({
   session,
@@ -69,7 +69,7 @@ export function SessionOverview({
                       title={s.done ? 'Mark as not done' : 'Mark as done'}
                     >
                       {s.done && <Icon name="check" />}
-                      {s.reps} · {bandLabel(s.band)}
+                      {s.reps} · {formatLoad(s)}
                     </button>
                   ))}
                 </div>

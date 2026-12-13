@@ -282,6 +282,26 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
               ))}
             </div>
           </div>
+
+          <div className="list-item between wrap">
+            <div>
+              <div style={{ fontWeight: 700 }}>Weight unit</div>
+              <div className="small muted">Default unit when logging weights instead of band resistance</div>
+            </div>
+            <div className="seg" role="group" aria-label="Weight unit">
+              {(['kg', 'lb'] as const).map((u) => (
+                <button
+                  key={u}
+                  type="button"
+                  id={`weight-unit-${u}`}
+                  aria-pressed={settings.weightUnit === u}
+                  onClick={() => updateSettings({ weightUnit: u })}
+                >
+                  {u}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       </section>
 

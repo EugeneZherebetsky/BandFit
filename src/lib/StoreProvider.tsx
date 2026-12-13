@@ -374,6 +374,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
 
   const savePlan = useCallback(
     (p: CustomPlan) => {
+      const existing = stateRef.current.customPlans.some((x) => x.id === p.id)
+      if (!existing && stateRef.current.customPlans.length >= 10) return
       setCustomPlans((list) => [...list.filter((x) => x.id !== p.id), p].sort((a, b) => b.updatedAt - a.updatedAt))
       setDeletions((d) => {
         if (!(p.id in d.plans)) return d

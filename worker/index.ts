@@ -584,10 +584,17 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     return json({ ok: true, id, deletedAt: now })
   }
 
-  // Custom plans CRUD (scoped to userId)
+  // Custom plans CRUD (scoped to userId, max 10 plans per user)
   if (path === '/api/plans' && method === 'POST') {
     const p = validatePlanBody(await request.json().catch(() => null))
     if (!p) return json({ error: 'Invalid custom plan payload.' }, 400)
+    const [existing, countRow] = await Promise.all([
+      db.prepare('SELECT id FROM custom_plans WHERE id = ?1 AND user_id = ?2').bind(p.id, userId).first(),
+      db.prepare('SELECT COUNT(*) as n FROM custom_plans WHERE user_id = ?1').bind(userId).first<{ n: number }>(),
+    ])
+    if (!existing && (countRow?.n ?? 0) >= 10) {
+      return json({ error: 'You can save up to 10 custom plans.' }, 400)
+    }
     await db.batch([
       upsertPlanStmt(db, userId, p, now),
       db.prepare("DELETE FROM user_deletions WHERE user_id = ?1 AND kind = 'plan' AND id = ?2").bind(userId, p.id),
