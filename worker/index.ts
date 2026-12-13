@@ -36,6 +36,29 @@ interface SettingsRow {
   updated_at: number
 }
 
+interface DeletionRow {
+  kind: 'session' | 'plan'
+  id: string
+  deleted_at: number
+}
+
+let deletionsTableReady = false
+
+async function ensureDeletionsTable(db: D1Database): Promise<void> {
+  if (deletionsTableReady) return
+  await db
+    .prepare(
+      `CREATE TABLE IF NOT EXISTS deletions (
+        kind TEXT NOT NULL,
+        id TEXT NOT NULL,
+        deleted_at INTEGER NOT NULL,
+        PRIMARY KEY (kind, id)
+      )`,
+    )
+    .run()
+  deletionsTableReady = true
+}
+
 function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
     status,
@@ -44,6 +67,11 @@ function json(data: unknown, status = 200): Response {
       'cache-control': 'no-store',
     },
   })
+}
+
+function isLocalDev(request: Request): boolean {
+  const host = new URL(request.url).hostname
+  return host === 'localhost' || host === '127.0.0.1' || host === '[::1]'
 }
 
 /** Constant-time string comparison for bearer passphrase checks. */
@@ -59,13 +87,20 @@ function safeEqual(a: string, b: string): boolean {
   return diff === 0
 }
 
-function isAuthorized(request: Request, env: Env): boolean {
+function checkAuth(request: Request, env: Env): Response | null {
   const secret = env.SYNC_SECRET?.trim()
-  if (!secret) return true
+  if (!secret) {
+    // Fail closed in production when SYNC_SECRET is missing; allow unauthenticated mode only on local loopback.
+    if (isLocalDev(request)) return null
+    return json({ error: 'SYNC_SECRET is not configured on the server.' }, 503)
+  }
   const auth = request.headers.get('authorization') ?? ''
-  if (!auth.startsWith('Bearer ')) return false
+  if (!auth.startsWith('Bearer ')) return json({ error: 'Invalid or missing sync passphrase.' }, 401)
   const token = auth.slice(7).trim()
-  return token.length > 0 && safeEqual(token, secret)
+  if (token.length === 0 || !safeEqual(token, secret)) {
+    return json({ error: 'Invalid or missing sync passphrase.' }, 401)
+  }
+  return null
 }
 
 function rowToSession(r: SessionRow) {
@@ -177,6 +212,17 @@ function upsertPlanStmt(db: D1Database, p: Record<string, unknown>, now: number)
     )
 }
 
+function upsertDeletionStmt(db: D1Database, kind: 'session' | 'plan', id: string, deletedAt: number) {
+  return db
+    .prepare(
+      `INSERT INTO deletions (kind, id, deleted_at)
+      VALUES (?1, ?2, ?3)
+      ON CONFLICT(kind, id) DO UPDATE SET
+        deleted_at = CASE WHEN excluded.deleted_at > deletions.deleted_at THEN excluded.deleted_at ELSE deletions.deleted_at END`,
+    )
+    .bind(kind, id, deletedAt)
+}
+
 function upsertSettingsStmt(db: D1Database, settings: Record<string, unknown>, now: number) {
   return db
     .prepare(
@@ -193,12 +239,14 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   const url = new URL(request.url)
   const path = url.pathname
   const method = request.method
+  const secretConfigured = Boolean(env.SYNC_SECRET?.trim())
 
   if (path === '/api/health' && method === 'GET') {
     return json({
       ok: true,
       dbConfigured: Boolean(env.DB),
-      authRequired: Boolean(env.SYNC_SECRET?.trim()),
+      secretConfigured,
+      authRequired: secretConfigured || !isLocalDev(request),
     })
   }
 
@@ -206,24 +254,32 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     return json({ error: 'Server database (D1) is not bound yet.' }, 503)
   }
 
-  if (!isAuthorized(request, env)) {
-    return json({ error: 'Invalid or missing sync passphrase.' }, 401)
-  }
+  const authErr = checkAuth(request, env)
+  if (authErr) return authErr
 
   const db = env.DB
+  await ensureDeletionsTable(db)
   const now = Date.now()
 
   // Full pull
   if (path === '/api/sync' && method === 'GET') {
-    const [sessionsRes, plansRes, settingsRow] = await Promise.all([
+    const [sessionsRes, plansRes, settingsRow, deletionsRes] = await Promise.all([
       db.prepare('SELECT * FROM sessions ORDER BY started_at ASC').all<SessionRow>(),
       db.prepare('SELECT * FROM custom_plans ORDER BY updated_at DESC').all<PlanRow>(),
       db.prepare("SELECT * FROM app_settings WHERE key = 'settings'").first<SettingsRow>(),
+      db.prepare('SELECT kind, id, deleted_at FROM deletions').all<DeletionRow>(),
     ])
+    const deletedSessions: Record<string, number> = {}
+    const deletedPlans: Record<string, number> = {}
+    for (const d of deletionsRes.results ?? []) {
+      if (d.kind === 'session') deletedSessions[d.id] = d.deleted_at
+      else if (d.kind === 'plan') deletedPlans[d.id] = d.deleted_at
+    }
     return json({
       sessions: (sessionsRes.results ?? []).map(rowToSession),
       customPlans: (plansRes.results ?? []).map(rowToPlan),
       settings: settingsRow ? JSON.parse(settingsRow.value_json) : null,
+      deletions: { sessions: deletedSessions, plans: deletedPlans },
       serverTime: now,
     })
   }
@@ -232,17 +288,59 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   if (path === '/api/sync/push' && method === 'POST') {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
     if (!body || typeof body !== 'object') return json({ error: 'Invalid JSON body.' }, 400)
+
+    const existingDelRes = await db.prepare('SELECT kind, id, deleted_at FROM deletions').all<DeletionRow>()
+    const delSessions = new Map<string, number>()
+    const delPlans = new Map<string, number>()
+    for (const d of existingDelRes.results ?? []) {
+      if (d.kind === 'session') delSessions.set(d.id, d.deleted_at)
+      else if (d.kind === 'plan') delPlans.set(d.id, d.deleted_at)
+    }
+
     const stmts: D1PreparedStatement[] = []
+
+    // Apply incoming tombstones first
+    if (body.deletions && typeof body.deletions === 'object' && !Array.isArray(body.deletions)) {
+      const del = body.deletions as Record<string, unknown>
+      if (del.sessions && typeof del.sessions === 'object' && !Array.isArray(del.sessions)) {
+        for (const [id, ts] of Object.entries(del.sessions as Record<string, unknown>)) {
+          if (typeof ts === 'number' && Number.isFinite(ts)) {
+            delSessions.set(id, Math.max(delSessions.get(id) ?? 0, ts))
+            stmts.push(upsertDeletionStmt(db, 'session', id, ts))
+            stmts.push(db.prepare('DELETE FROM sessions WHERE id = ?1').bind(id))
+          }
+        }
+      }
+      if (del.plans && typeof del.plans === 'object' && !Array.isArray(del.plans)) {
+        for (const [id, ts] of Object.entries(del.plans as Record<string, unknown>)) {
+          if (typeof ts === 'number' && Number.isFinite(ts)) {
+            delPlans.set(id, Math.max(delPlans.get(id) ?? 0, ts))
+            stmts.push(upsertDeletionStmt(db, 'plan', id, ts))
+            stmts.push(db.prepare('DELETE FROM custom_plans WHERE id = ?1').bind(id))
+          }
+        }
+      }
+    }
+
     if (Array.isArray(body.sessions)) {
       for (const item of body.sessions) {
         const s = validateSessionBody(item)
-        if (s) stmts.push(upsertSessionStmt(db, s, now))
+        if (!s) continue
+        const deletedAt = delSessions.get(s.id as string)
+        if (deletedAt !== undefined && deletedAt >= (s.endedAt as number)) continue
+        stmts.push(upsertSessionStmt(db, s, now))
+        if (deletedAt !== undefined) stmts.push(db.prepare("DELETE FROM deletions WHERE kind = 'session' AND id = ?1").bind(s.id))
       }
     }
     if (Array.isArray(body.customPlans)) {
       for (const item of body.customPlans) {
         const p = validatePlanBody(item)
-        if (p) stmts.push(upsertPlanStmt(db, p, now))
+        if (!p) continue
+        const updatedAt = typeof p.updatedAt === 'number' ? p.updatedAt : now
+        const deletedAt = delPlans.get(p.id as string)
+        if (deletedAt !== undefined && deletedAt >= updatedAt) continue
+        stmts.push(upsertPlanStmt(db, p, now))
+        if (deletedAt !== undefined) stmts.push(db.prepare("DELETE FROM deletions WHERE kind = 'plan' AND id = ?1").bind(p.id))
       }
     }
     if (body.settings && typeof body.settings === 'object' && !Array.isArray(body.settings)) {
@@ -256,30 +354,42 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   if (path === '/api/sessions' && method === 'POST') {
     const s = validateSessionBody(await request.json().catch(() => null))
     if (!s) return json({ error: 'Invalid session payload.' }, 400)
-    await upsertSessionStmt(db, s, now).run()
+    await db.batch([
+      upsertSessionStmt(db, s, now),
+      db.prepare("DELETE FROM deletions WHERE kind = 'session' AND id = ?1").bind(s.id),
+    ])
     return json({ ok: true, id: s.id })
   }
 
   if (path.startsWith('/api/sessions/') && method === 'DELETE') {
     const id = decodeURIComponent(path.slice('/api/sessions/'.length))
     if (!id) return json({ error: 'Missing session id.' }, 400)
-    await db.prepare('DELETE FROM sessions WHERE id = ?1').bind(id).run()
-    return json({ ok: true, id })
+    await db.batch([
+      db.prepare('DELETE FROM sessions WHERE id = ?1').bind(id),
+      upsertDeletionStmt(db, 'session', id, now),
+    ])
+    return json({ ok: true, id, deletedAt: now })
   }
 
   // Custom plans CRUD
   if (path === '/api/plans' && method === 'POST') {
     const p = validatePlanBody(await request.json().catch(() => null))
     if (!p) return json({ error: 'Invalid custom plan payload.' }, 400)
-    await upsertPlanStmt(db, p, now).run()
+    await db.batch([
+      upsertPlanStmt(db, p, now),
+      db.prepare("DELETE FROM deletions WHERE kind = 'plan' AND id = ?1").bind(p.id),
+    ])
     return json({ ok: true, id: p.id })
   }
 
   if (path.startsWith('/api/plans/') && method === 'DELETE') {
     const id = decodeURIComponent(path.slice('/api/plans/'.length))
     if (!id) return json({ error: 'Missing plan id.' }, 400)
-    await db.prepare('DELETE FROM custom_plans WHERE id = ?1').bind(id).run()
-    return json({ ok: true, id })
+    await db.batch([
+      db.prepare('DELETE FROM custom_plans WHERE id = ?1').bind(id),
+      upsertDeletionStmt(db, 'plan', id, now),
+    ])
+    return json({ ok: true, id, deletedAt: now })
   }
 
   // Settings

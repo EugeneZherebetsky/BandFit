@@ -3,13 +3,20 @@ import type { CustomPlan, Session, Settings } from './types'
 export interface HealthResponse {
   ok: boolean
   dbConfigured: boolean
+  secretConfigured: boolean
   authRequired: boolean
+}
+
+export interface SyncDeletions {
+  sessions: Record<string, number>
+  plans: Record<string, number>
 }
 
 export interface SyncPullResponse {
   sessions: Session[]
   customPlans: CustomPlan[]
   settings: Settings | null
+  deletions?: SyncDeletions
   serverTime: number
 }
 
@@ -49,7 +56,10 @@ export const syncApi = {
       headers: headers(syncKey),
     }),
 
-  pushAll: (syncKey: string, payload: { sessions: Session[]; customPlans: CustomPlan[]; settings: Settings }) =>
+  pushAll: (
+    syncKey: string,
+    payload: { sessions: Session[]; customPlans: CustomPlan[]; settings: Settings; deletions?: SyncDeletions },
+  ) =>
     req<{ ok: boolean; applied: number; serverTime: number }>('/api/sync/push', {
       method: 'POST',
       headers: headers(syncKey),
@@ -64,7 +74,7 @@ export const syncApi = {
     }),
 
   deleteSession: (syncKey: string, id: string) =>
-    req<{ ok: boolean; id: string }>(`/api/sessions/${encodeURIComponent(id)}`, {
+    req<{ ok: boolean; id: string; deletedAt?: number }>(`/api/sessions/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: headers(syncKey),
     }),
@@ -77,7 +87,7 @@ export const syncApi = {
     }),
 
   deletePlan: (syncKey: string, id: string) =>
-    req<{ ok: boolean; id: string }>(`/api/plans/${encodeURIComponent(id)}`, {
+    req<{ ok: boolean; id: string; deletedAt?: number }>(`/api/plans/${encodeURIComponent(id)}`, {
       method: 'DELETE',
       headers: headers(syncKey),
     }),

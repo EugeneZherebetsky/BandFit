@@ -35,6 +35,7 @@ export const STORAGE_KEYS = {
   settings: 'bandfit.settings.v1',
   sessions: 'bandfit.sessions.v1',
   plans: 'bandfit.plans.v1',
+  deletions: 'bandfit.deletions.v1',
   active: 'bandfit.active.v1',
   syncKey: 'bandfit.syncKey.v1',
 } as const
