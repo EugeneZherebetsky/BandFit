@@ -1,6 +1,6 @@
-# BandFit — Full-Body Resistance Band Workout App
+# FormArc — Strength, Mobility & Workout Tracker
 
-A personal training web app built with React 19, TypeScript, Vite, and **Cloudflare Workers + D1 (SQLite)** for the **Full-Body Resistance Band Workout** program (24 illustrated exercises, alternating Workout A/B schedule, custom daily plans, and 8-week progression).
+A personal training web app built with React 19, TypeScript, Vite, and **Cloudflare Workers + D1 (SQLite)** — covering **724 illustrated exercises** across bodyweight, resistance bands, dumbbells, barbells, kettlebells, cables, machines, and mobility/mat routines, with custom daily plans, 6 quick-start presets, timed hold targets, MET calorie estimates, and an 8-week progression tracker.
 
 ## Features
 - **Guided Workout Player**: Pre-workout safety check, 5-minute warm-up checklist with built-in hold timers, set-by-set rep and band strength logging (with superset grouping), full-screen rest countdown timer (`±15 s`, pause, audio/vibration cues, "Up next" preview), 5-minute cool-down stretches, and session summary with RPE and notes.

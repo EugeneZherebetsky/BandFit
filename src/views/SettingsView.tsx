@@ -92,7 +92,7 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `bandfit-backup-${todayISO()}.json`
+    a.download = `formarc-backup-${todayISO()}.json`
     a.click()
     URL.revokeObjectURL(url)
     onToast(t('Backup downloaded', 'Резервная копия скачана'))

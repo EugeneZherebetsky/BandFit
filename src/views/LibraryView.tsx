@@ -165,7 +165,7 @@ export function LibraryView() {
           onChange={(e) => selectEquip(e.target.value)}
         >
           <option value="all">{t('All equipment (64+)', 'Всё оборудование (64+)')}</option>
-          <option value="core">{t(`Core BandFit Guide (${CORE_COUNT})`, `Базовый гид BandFit (${CORE_COUNT})`)}</option>
+          <option value="core">{t(`Core Band Guide (${CORE_COUNT})`, `Базовые с лентой (${CORE_COUNT})`)}</option>
           {equipmentOptions.map(([slug, n]) => (
             <option key={slug} value={slug}>
               {formatSlugL(slug, lang)} ({n})
