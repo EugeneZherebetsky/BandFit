@@ -137,6 +137,7 @@ export function historyFor(sessions: Session[], exerciseId: ExerciseId) {
 
 /** The guide: "Once you hit the top of the rep range on every set, make it harder." */
 export function hitTopOfRange(log: ExerciseLog, repMax: number): boolean {
+  if (log.timed) return false
   const done = log.sets.filter((s) => s.done)
   return done.length >= 2 && done.length === log.sets.length && done.every((s) => s.reps >= repMax)
 }
@@ -178,7 +179,10 @@ export function weekStreak(sessions: Session[], goal = 3, now = new Date()): num
 }
 
 export function totalReps(s: Session): number {
-  return s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0), 0)
+  return s.exercises.reduce(
+    (a, e) => (e.timed ? a : a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0)),
+    0,
+  )
 }
 
 export function doneSets(s: Session): number {

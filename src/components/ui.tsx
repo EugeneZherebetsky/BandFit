@@ -99,24 +99,26 @@ export function Stepper({
   unit,
   min = 0,
   max = 99,
+  step = 1,
 }: {
   value: number
   onChange: (v: number) => void
   unit: string
   min?: number
   max?: number
+  step?: number
 }) {
   const { t } = useI18n()
   return (
     <div className="stepper">
-      <button type="button" id="reps-minus" aria-label={t('Fewer reps', 'Меньше повторов')} onClick={() => onChange(Math.max(min, value - 1))}>
+      <button type="button" id="reps-minus" aria-label={t('Decrease', 'Уменьшить')} onClick={() => onChange(Math.max(min, value - step))}>
         <Icon name="minus" />
       </button>
       <div className="stepper-value" aria-live="polite">
         <b className="num">{value}</b>
         <span>{unit}</span>
       </div>
-      <button type="button" id="reps-plus" aria-label={t('More reps', 'Больше повторов')} onClick={() => onChange(Math.min(max, value + 1))}>
+      <button type="button" id="reps-plus" aria-label={t('Increase', 'Увеличить')} onClick={() => onChange(Math.min(max, value + step))}>
         <Icon name="plus" />
       </button>
     </div>

@@ -10,6 +10,8 @@ export interface Slot {
   maxSets: number
   repMin: number
   repMax: number
+  /** When true, repMin/repMax represent hold duration in seconds instead of reps. */
+  timed?: boolean
   /** "/ side", "/ leg" or "" */
   per: '' | 'side' | 'leg'
   /** Rest after this exercise, in seconds. 0 = go straight into the next one (superset). */
@@ -62,9 +64,10 @@ export function slotKey(workout: WorkoutId, slot: Slot): string {
   return `${workout}-${slot.label}`
 }
 
-export function repsLabel(slot: Pick<Slot, 'repMin' | 'repMax' | 'per'>): string {
+export function repsLabel(slot: Pick<Slot, 'repMin' | 'repMax' | 'per' | 'timed'>): string {
   const r = slot.repMin === slot.repMax ? `${slot.repMin}` : `${slot.repMin}–${slot.repMax}`
-  return slot.per ? `${r} / ${slot.per}` : r
+  const base = slot.timed ? `${r} s` : r
+  return slot.per ? `${base} / ${slot.per}` : base
 }
 
 /** Groups consecutive superset slots (6a + 6b) into blocks. */

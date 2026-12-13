@@ -124,6 +124,7 @@ export function createCustomSession(
       maxSets: item.sets,
       repMin: item.repMin,
       repMax: item.repMax,
+      ...(item.timed ? { timed: true } : {}),
       per: item.per,
       rest: item.rest,
     }
@@ -135,6 +136,7 @@ export function createCustomSession(
     return {
       slotId: slot.label,
       exerciseId: slot.exerciseId,
+      ...(slot.timed ? { timed: true } : {}),
       sets: Array.from({ length: slot.maxSets }, (_, k) => {
         const prev = last?.log.sets[Math.min(k, last.log.sets.length - 1)]
         const inferredLoadType =

@@ -43,8 +43,8 @@ export const PLAN_PRESETS: PlanPreset[] = [
       { exerciseId: 'bird-dog', sets: 3, repMin: 8, repMax: 10, per: 'side', rest: 45, loadType: 'bodyweight' },
       { exerciseId: 'dead-bug', sets: 3, repMin: 8, repMax: 10, per: 'side', rest: 45, loadType: 'bodyweight' },
       { exerciseId: 'supine-windshield-wipers', sets: 2, repMin: 10, repMax: 12, per: '', rest: 30, loadType: 'bodyweight' },
-      { exerciseId: 'supine-spinal-twist', sets: 2, repMin: 30, repMax: 45, per: 'side', rest: 30, loadType: 'bodyweight' },
-      { exerciseId: 'childs-pose', sets: 2, repMin: 45, repMax: 60, per: '', rest: 30, loadType: 'bodyweight' },
+      { exerciseId: 'supine-spinal-twist', sets: 2, repMin: 30, repMax: 45, timed: true, per: 'side', rest: 30, loadType: 'bodyweight' },
+      { exerciseId: 'childs-pose', sets: 2, repMin: 45, repMax: 60, timed: true, per: '', rest: 30, loadType: 'bodyweight' },
     ],
   },
   {
@@ -59,7 +59,7 @@ export const PLAN_PRESETS: PlanPreset[] = [
       { exerciseId: 'bodyweight-reverse-lunge', sets: 3, repMin: 10, repMax: 12, per: 'leg', rest: 60, loadType: 'bodyweight' },
       { exerciseId: 'glute-bridge', sets: 3, repMin: 15, repMax: 20, per: '', rest: 45, loadType: 'bodyweight' },
       { exerciseId: 'superman', sets: 3, repMin: 12, repMax: 15, per: '', rest: 45, loadType: 'bodyweight' },
-      { exerciseId: 'plank', sets: 3, repMin: 30, repMax: 45, per: '', rest: 45, loadType: 'bodyweight' },
+      { exerciseId: 'plank', sets: 3, repMin: 30, repMax: 45, timed: true, per: '', rest: 45, loadType: 'bodyweight' },
       { exerciseId: 'dead-bug', sets: 3, repMin: 10, repMax: 12, per: 'side', rest: 45, loadType: 'bodyweight' },
     ],
   },
@@ -105,7 +105,7 @@ export const PLAN_PRESETS: PlanPreset[] = [
       { exerciseId: 'double-kettlebell-clean-and-press', sets: 3, repMin: 8, repMax: 10, per: '', rest: 60, loadType: 'weight', weight: 12 },
       { exerciseId: 'double-kettlebell-row', sets: 3, repMin: 10, repMax: 12, per: '', rest: 60, loadType: 'weight', weight: 12 },
       { exerciseId: 'kettlebell-deadlift', sets: 3, repMin: 10, repMax: 12, per: '', rest: 60, loadType: 'weight', weight: 16 },
-      { exerciseId: 'side-plank', sets: 2, repMin: 30, repMax: 45, per: 'side', rest: 45, loadType: 'bodyweight' },
+      { exerciseId: 'side-plank', sets: 2, repMin: 30, repMax: 45, timed: true, per: 'side', rest: 45, loadType: 'bodyweight' },
     ],
   },
 ]

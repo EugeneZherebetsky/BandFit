@@ -207,10 +207,16 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
           <div className="card card-pad stack">
             {history.length > 1 && (
               <>
-                <div className="tiny muted">{t('Total reps per session', 'Всего повторов за тренировку')}</div>
+                <div className="tiny muted">
+                  {last?.log.timed
+                    ? t('Total hold time per session (s)', 'Общее время удержания (с)')
+                    : t('Total reps per session', 'Всего повторов за тренировку')}
+                </div>
                 <LineChart
                   values={history.map((h) => h.totalReps)}
-                  labels={history.map((h) => `${fmtDateL(h.at, lang)}: ${h.totalReps} ${t('reps', 'повт.')}`)}
+                  labels={history.map(
+                    (h) => `${fmtDateL(h.at, lang)}: ${h.totalReps} ${last?.log.timed ? t('s', 'с') : t('reps', 'повт.')}`,
+                  )}
                 />
               </>
             )}
@@ -229,7 +235,7 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
                             {t('Set', 'Подход')} {i + 1}
                           </td>
                           <td className="num">
-                            <b>{s.reps}</b> {t('reps', 'повт.')} · {formatLoadL(s, lang)}
+                            <b>{s.reps}</b> {last.log.timed ? t('s', 'с') : t('reps', 'повт.')} · {formatLoadL(s, lang)}
                           </td>
                         </tr>
                       ))}

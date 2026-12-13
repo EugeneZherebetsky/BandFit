@@ -53,7 +53,8 @@ export function SessionOverview({
                   >
                     <div style={{ fontWeight: 700 }}>{ex.name}</div>
                     <div className="small muted">
-                      {doneCount}/{log.sets.length} {t('sets', 'подх.')} · {repsLabelL(slot, lang)} {t('reps', 'повт.')}
+                      {doneCount}/{log.sets.length} {t('sets', 'подх.')} · {repsLabelL(slot, lang)}
+                      {slot.timed ? '' : ` ${t('reps', 'повт.')}`}
                     </div>
                   </button>
                   <button
@@ -83,7 +84,8 @@ export function SessionOverview({
                       title={s.done ? t('Mark as not done', 'Снять отметку') : t('Mark as done', 'Отметить выполненным')}
                     >
                       {s.done && <Icon name="check" />}
-                      {s.reps} · {formatLoadL(s, lang)}
+                      {s.reps}
+                      {log.timed ? t(' s', ' с') : ''} · {formatLoadL(s, lang)}
                     </button>
                   ))}
                 </div>

@@ -53,13 +53,15 @@ function defaultItemFor(exerciseId: ExerciseId): CustomPlanItem {
   }
   const preferWeight = WEIGHTED_EQUIPMENT.has(ex.equipmentSlug)
   const preferBodyweight = !ex.isCore && ex.equipmentSlug === 'bodyweight'
+  const isTimed = !ex.isCore && ex.forceType === 'static'
   return {
     exerciseId,
-    sets: 3,
-    repMin: 10,
-    repMax: 15,
+    sets: isTimed && ex.category === 'stretching' ? 2 : 3,
+    repMin: isTimed ? 30 : 10,
+    repMax: isTimed ? 45 : 15,
+    ...(isTimed ? { timed: true } : {}),
     per: ex.unilateral ? 'side' : '',
-    rest: 60,
+    rest: isTimed ? 30 : 60,
     loadType: preferBodyweight ? 'bodyweight' : preferWeight ? 'weight' : 'band',
     ...(preferBodyweight ? {} : { band: ex.band }),
     ...(preferWeight ? { weight: 10 } : {}),
@@ -353,14 +355,39 @@ export function CustomPlanSheet({
                       </select>
                     </label>
                     <label className="plan-ctrl">
-                      <span>{t('Reps', 'Повторы')}</span>
+                      <span className="row between" style={{ gap: 4 }}>
+                        <span>{item.timed ? t('Hold (s)', 'Сек.') : t('Reps', 'Повторы')}</span>
+                        <button
+                          type="button"
+                          style={{
+                            border: 0,
+                            background: 'none',
+                            padding: 0,
+                            fontSize: '0.72rem',
+                            color: 'var(--accent)',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                          }}
+                          onClick={(e) => {
+                            e.preventDefault()
+                            const nextTimed = !item.timed
+                            updateItem(i, {
+                              timed: nextTimed || undefined,
+                              repMin: nextTimed ? 30 : 10,
+                              repMax: nextTimed ? 45 : 15,
+                            })
+                          }}
+                        >
+                          {item.timed ? t('→ reps', '→ повт.') : t('→ sec', '→ сек.')}
+                        </button>
+                      </span>
                       <div className="row" style={{ gap: 4 }}>
                         <input
                           type="number"
                           min={1}
-                          max={100}
+                          max={item.timed ? 600 : 100}
                           className="input num"
-                          aria-label={t('Minimum reps', 'Минимум повторов')}
+                          aria-label={item.timed ? t('Minimum seconds', 'Минимум секунд') : t('Minimum reps', 'Минимум повторов')}
                           value={item.repMin}
                           onChange={(e) => updateItem(i, { repMin: Math.max(1, Number(e.target.value) || 1) })}
                         />
@@ -368,9 +395,9 @@ export function CustomPlanSheet({
                         <input
                           type="number"
                           min={item.repMin}
-                          max={100}
+                          max={item.timed ? 600 : 100}
                           className="input num"
-                          aria-label={t('Maximum reps', 'Максимум повторов')}
+                          aria-label={item.timed ? t('Maximum seconds', 'Максимум секунд') : t('Maximum reps', 'Максимум повторов')}
                           value={item.repMax}
                           onChange={(e) => updateItem(i, { repMax: Math.max(item.repMin, Number(e.target.value) || item.repMin) })}
                         />

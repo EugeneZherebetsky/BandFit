@@ -235,7 +235,7 @@ export function HistoryView() {
                       <div className="tiny muted">{t('Skipped', 'Пропущено')}</div>
                     ) : (
                       <div className="small muted num">
-                        {done.map((x) => `${x.reps} (${formatLoadL(x, lang)})`).join(' · ')}
+                        {done.map((x) => `${x.reps}${e.timed ? t(' s', ' с') : ''} (${formatLoadL(x, lang)})`).join(' · ')}
                       </div>
                     )}
                   </div>
