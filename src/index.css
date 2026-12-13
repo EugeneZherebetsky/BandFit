@@ -1119,10 +1119,37 @@ textarea.input {
 }
 
 .figure {
+  position: relative;
   border-radius: var(--r);
   overflow: hidden;
   background: var(--surface-2);
   border: 1px solid var(--line-soft);
+}
+
+.figure-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.figure-pair .figure img {
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  object-fit: contain;
+  display: block;
+}
+
+.figure-cap {
+  position: absolute;
+  bottom: 6px;
+  left: 6px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(15, 20, 32, 0.72);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .kv {

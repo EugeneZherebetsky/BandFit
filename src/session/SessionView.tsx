@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { exerciseImage, getExercise } from '../data/exercises'
+import { getAnyExercise, useCatalog } from '../data/catalog'
 import { COOL_DOWN_RU, SAFETY_RU, WARM_UP_RU } from '../data/exercises.ru'
 import { COOL_DOWN, SAFETY, WARM_UP, toBlocks } from '../data/program'
 import { ExerciseSheet } from '../components/ExerciseSheet'
@@ -10,7 +10,6 @@ import {
   bandLabelL,
   fmtDurationL,
   formatLoadL,
-  localizeExercise,
   localizePhase,
   localizeTarget,
   repsLabelL,
@@ -23,7 +22,7 @@ import type { ActiveSession, Stage } from '../lib/session'
 import { useStore } from '../lib/store'
 import { fmtClock, sounds, useNow, useWakeLock } from '../lib/timer'
 import { convertWeight } from '../lib/types'
-import type { BandLevel, Language, Session, Settings, WeightUnit } from '../lib/types'
+import type { BandLevel, ExerciseId, Language, Session, Settings, WeightUnit } from '../lib/types'
 import { RestScreen } from './RestScreen'
 import { Routine } from './Routine'
 import { SessionOverview } from './SessionOverview'
@@ -31,8 +30,9 @@ import { SessionOverview } from './SessionOverview'
 export function SessionView({ onMinimize }: { onMinimize: () => void }) {
   const { active, setActive, settings, sessions, saveSession, updateSettings } = useStore()
   const { lang, ru, t } = useI18n()
+  useCatalog()
   const [overview, setOverview] = useState(false)
-  const [detail, setDetail] = useState<number | null>(null)
+  const [detail, setDetail] = useState<ExerciseId | null>(null)
   const now = useNow(250, !!active && active.pausedAt === null && active.stage !== 'finish')
   useWakeLock(settings.keepAwake && !!active)
 
@@ -288,7 +288,7 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
               {s.exercises[0] && (
                 <p className="small muted">
                   {t('Last move: one light set of', 'Последний шаг: один лёгкий подход —')}{' '}
-                  <b>{localizeExercise(getExercise(s.exercises[0].exerciseId), lang).name}</b>.
+                  <b>{getAnyExercise(s.exercises[0].exerciseId, lang).name}</b>.
                 </p>
               )}
             </>
@@ -448,7 +448,7 @@ function MainStep({
   lang: Language
   sessions: Session[]
   settings: Settings
-  onOpen: (id: number) => void
+  onOpen: (id: ExerciseId) => void
   onField: (p: { reps?: number; band?: BandLevel; weight?: number | undefined; weightUnit?: WeightUnit }) => void
   phaseCue: string | null
 }) {
@@ -457,7 +457,7 @@ function MainStep({
   const slot = s.slots[st.ex]
   const log = s.exercises[st.ex]
   const set = log.sets[st.set]
-  const ex = localizeExercise(getExercise(log.exerciseId), lang)
+  const ex = getAnyExercise(log.exerciseId, lang)
   const block = toBlocks(s.slots).find((b) => b.some((x) => x.label === slot.label)) ?? [slot]
   const last = lastLogFor(sessions, ex.id)
   const maxed = last ? hitTopOfRange(last.log, slot.repMax) : false
@@ -474,14 +474,32 @@ function MainStep({
 
   return (
     <>
-      <button type="button" className="figure set-figure" style={{ padding: 0, cursor: 'zoom-in' }} onClick={() => onOpen(ex.id)} id="set-figure" aria-label={ex.name}>
-        <img src={exerciseImage(ex.id)} alt="" width={1200} height={982} />
-        {block.length > 1 && (
-          <span className="tag tag-accent">
-            {t('Superset', 'Суперсет')} {block.map((b) => b.label).join(' + ')}
-          </span>
-        )}
-      </button>
+      {ex.images.length > 1 ? (
+        <button
+          type="button"
+          className="figure-pair"
+          style={{ padding: 0, border: 0, background: 'none', cursor: 'zoom-in', textAlign: 'left', width: '100%' }}
+          onClick={() => onOpen(ex.id)}
+          id="set-figure"
+          aria-label={ex.name}
+        >
+          {ex.images.slice(0, 2).map((src, idx) => (
+            <div className="figure" key={src}>
+              <img src={src} alt="" loading="lazy" />
+              <span className="figure-cap">{idx === 0 ? t('Start', 'Старт') : t('Peak', 'Пик')}</span>
+            </div>
+          ))}
+        </button>
+      ) : (
+        <button type="button" className="figure set-figure" style={{ padding: 0, cursor: 'zoom-in' }} onClick={() => onOpen(ex.id)} id="set-figure" aria-label={ex.name}>
+          <img src={ex.images[0]} alt="" width={1200} height={982} />
+          {block.length > 1 && (
+            <span className="tag tag-accent">
+              {t('Superset', 'Суперсет')} {block.map((b) => b.label).join(' + ')}
+            </span>
+          )}
+        </button>
+      )}
 
       <div className="set-title">
         <div className="row between">
@@ -625,10 +643,12 @@ function MainStep({
         )}
       </div>
 
-      <div className="callout">
-        <Icon name="info" />
-        <span>{ex.tip}</span>
-      </div>
+      {ex.tip && (
+        <div className="callout">
+          <Icon name="info" />
+          <span>{ex.tip}</span>
+        </div>
+      )}
     </>
   )
 }
@@ -700,7 +720,7 @@ function FinishSummary({
           <Icon name="up" />
           <span>
             <b>{t('Ready to progress:', 'Можно усложнять:')}</b>{' '}
-            {levelUps.map(({ e }) => localizeExercise(getExercise(e.exerciseId), lang).name).join(', ')}.{' '}
+            {levelUps.map(({ e }) => getAnyExercise(e.exerciseId, lang).name).join(', ')}.{' '}
             {t('You hit the top of the range on every set. Make these harder next time.', 'Вы достигли верха диапазона во всех подходах — в следующий раз увеличьте нагрузку.')}
           </span>
         </div>

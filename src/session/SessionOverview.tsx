@@ -1,8 +1,8 @@
-import { getExercise } from '../data/exercises'
+import { getAnyExercise, useCatalog } from '../data/catalog'
 import { toBlocks } from '../data/program'
 import { Icon } from '../components/Icon'
 import { Sheet } from '../components/ui'
-import { formatLoadL, localizeExercise, repsLabelL, useI18n } from '../lib/i18n'
+import { formatLoadL, repsLabelL, useI18n } from '../lib/i18n'
 import type { ActiveSession } from '../lib/session'
 
 export function SessionOverview({
@@ -21,6 +21,7 @@ export function SessionOverview({
   onEnd: () => void
 }) {
   const { lang, t } = useI18n()
+  useCatalog()
   const current = session.stage === 'main' ? session.queue[session.cursor] : undefined
   return (
     <Sheet
@@ -34,7 +35,7 @@ export function SessionOverview({
           {block.map((slot) => {
             const i = session.slots.indexOf(slot)
             const log = session.exercises[i]
-            const ex = localizeExercise(getExercise(log.exerciseId), lang)
+            const ex = getAnyExercise(log.exerciseId, lang)
             const isCurrent = current?.ex === i
             const doneCount = log.sets.filter((s) => s.done).length
             return (

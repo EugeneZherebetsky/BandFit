@@ -1,10 +1,9 @@
-import { exerciseImage, getExercise } from '../data/exercises'
+import { getAnyExercise, useCatalog } from '../data/catalog'
 import { WORKOUTS } from '../data/program'
 import {
   anchorNoteL,
   fmtDateL,
   formatLoadL,
-  localizeExercise,
   localizeGroup,
   pluralSessions,
   repsLabelL,
@@ -12,34 +11,56 @@ import {
 } from '../lib/i18n'
 import { historyFor, lastLogFor } from '../lib/progress'
 import { useStore } from '../lib/store'
+import type { ExerciseId, Language } from '../lib/types'
 import { Icon } from './Icon'
 import { LineChart, Sheet } from './ui'
 
-function sentences(text: string): string[] {
-  return text.split(/(?<=\.)\s+(?=[A-ZА-ЯЁ])/).filter(Boolean)
+function levelLabel(level: string, lang: Language): string {
+  if (lang === 'ru') {
+    if (level === 'beginner') return 'Начинающий'
+    if (level === 'intermediate') return 'Средний'
+    if (level === 'advanced' || level === 'expert') return 'Продвинутый'
+  }
+  return level.charAt(0).toUpperCase() + level.slice(1)
 }
 
-export function ExerciseSheet({ id, onClose }: { id: number; onClose: () => void }) {
+export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => void }) {
   const { sessions, settings } = useStore()
   const { lang, t } = useI18n()
-  const raw = getExercise(id)
-  const ex = localizeExercise(raw, lang)
-  const groupTitle = localizeGroup(raw.group, lang, raw.group, '').title
+  useCatalog()
+  const ex = getAnyExercise(id, lang)
+  const groupTitle = localizeGroup(ex.group, lang, ex.group, '').title
   const history = historyFor(sessions, id)
   const last = lastLogFor(sessions, id)
   const note = anchorNoteL(id, settings, lang)
 
-  const usedIn = (['A', 'B'] as const).flatMap((w) =>
-    WORKOUTS[w].slots
-      .filter((s) => s.exerciseId === id || s.swaps?.includes(id))
-      .map((s) => ({ w, s, swap: s.exerciseId !== id })),
-  )
+  const usedIn =
+    typeof id === 'number'
+      ? (['A', 'B'] as const).flatMap((w) =>
+          WORKOUTS[w].slots
+            .filter((s) => s.exerciseId === id || s.swaps?.includes(id))
+            .map((s) => ({ w, s, swap: s.exerciseId !== id })),
+        )
+      : []
+
+  const eyebrow = ex.isCore ? `#${ex.id} · ${groupTitle}` : `${ex.bandLabel} · ${groupTitle}`
 
   return (
-    <Sheet title={ex.name} eyebrow={`#${ex.id} · ${groupTitle}`} onClose={onClose} id="exercise-sheet">
-      <div className="figure">
-        <img src={exerciseImage(id)} alt={ex.name} width={1200} height={982} />
-      </div>
+    <Sheet title={ex.name} eyebrow={eyebrow} onClose={onClose} id="exercise-sheet">
+      {ex.images.length > 1 ? (
+        <div className="figure-pair">
+          {ex.images.slice(0, 2).map((src, idx) => (
+            <div className="figure" key={src}>
+              <img src={src} alt={`${ex.name} (${idx === 0 ? t('Start', 'Старт') : t('Peak', 'Пик')})`} loading="lazy" />
+              <span className="figure-cap">{idx === 0 ? t('Start', 'Старт') : t('Peak', 'Пик')}</span>
+            </div>
+          ))}
+        </div>
+      ) : (
+        <div className="figure">
+          <img src={ex.images[0]} alt={ex.name} width={1200} height={982} />
+        </div>
+      )}
 
       <div className="row wrap">
         <span className="tag tag-band">
@@ -51,31 +72,59 @@ export function ExerciseSheet({ id, onClose }: { id: number; onClose: () => void
           </span>
         )}
         {ex.isNew && <span className="tag tag-accent">{t('New', 'Новое')}</span>}
-        <span className="tag">{ex.usage}</span>
+        {ex.usage && <span className="tag">{ex.usage}</span>}
+        {ex.level && <span className="tag">{levelLabel(ex.level, lang)}</span>}
+        {ex.unilateral && <span className="tag">{t('Unilateral', 'Поочерёдно')}</span>}
       </div>
+
+      {ex.description && <p className="small muted">{ex.description}</p>}
 
       <dl className="kv">
         <dt>{t('Setup', 'Исходное')}</dt>
         <dd>{ex.setup}</dd>
-        <dt>{t('Focus', 'Мышцы')}</dt>
-        <dd>{ex.focus}</dd>
+        {ex.focus && (
+          <>
+            <dt>{t('Focus', 'Мышцы')}</dt>
+            <dd>{ex.focus}</dd>
+          </>
+        )}
       </dl>
 
-      <section className="stack">
-        <h3>{t('How to do it', 'Техника выполнения')}</h3>
-        <ol className="steps-list">
-          {sentences(ex.instructions).map((s) => (
-            <li key={s}>{s}</li>
-          ))}
-        </ol>
-      </section>
+      {ex.instructions.length > 0 && (
+        <section className="stack">
+          <h3>{t('How to do it', 'Техника выполнения')}</h3>
+          <ol className="steps-list">
+            {ex.instructions.map((s, idx) => (
+              <li key={idx}>{s}</li>
+            ))}
+          </ol>
+        </section>
+      )}
 
-      <div className="callout callout-accent">
-        <Icon name="info" />
-        <span>
-          <b>{t('Tip.', 'Совет.')}</b> {ex.tip}
-        </span>
-      </div>
+      {ex.tips && ex.tips.length > 1 ? (
+        <div className="callout callout-accent" style={{ alignItems: 'flex-start' }}>
+          <Icon name="info" style={{ marginTop: 2 }} />
+          <div>
+            <b>{t('Form tips', 'Советы по технике')}</b>
+            <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
+              {ex.tips.map((tip, idx) => (
+                <li key={idx} style={{ marginBottom: 4 }}>
+                  {tip}
+                </li>
+              ))}
+            </ul>
+          </div>
+        </div>
+      ) : (
+        ex.tip && (
+          <div className="callout callout-accent">
+            <Icon name="info" />
+            <span>
+              <b>{t('Tip.', 'Совет.')}</b> {ex.tip}
+            </span>
+          </div>
+        )
+      )}
 
       {note && (
         <div className="callout callout-info">

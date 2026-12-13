@@ -92,8 +92,8 @@ export function repsLabelL(slot: Pick<Slot, 'repMin' | 'repMax' | 'per'>, lang: 
   return `${r} / ${slot.per}`
 }
 
-export function anchorNoteL(exerciseId: number, settings: Settings, lang: Language): string | null {
-  if (settings.hasDoorAnchor) return null
+export function anchorNoteL(exerciseId: number | string, settings: Settings, lang: Language): string | null {
+  if (settings.hasDoorAnchor || typeof exerciseId !== 'number') return null
   if (exerciseId === 22) {
     return lang === 'ru'
       ? 'Без якоря: оберните ленту вокруг прочной опоры или тяжёлой ножки стола.'

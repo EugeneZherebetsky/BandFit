@@ -1,3 +1,4 @@
+import { getAnyExercise } from '../data/catalog'
 import { getExercise } from '../data/exercises'
 import { WORKOUTS, toBlocks } from '../data/program'
 import type { Slot } from '../data/program'
@@ -115,7 +116,7 @@ export function createCustomSession(
 ): ActiveSession {
   const info = weekInfo(settings.programStart)
   const slots: Slot[] = plan.items.map((item, i) => {
-    const ex = getExercise(item.exerciseId)
+    const ex = getAnyExercise(item.exerciseId)
     return {
       label: String(i + 1),
       exerciseId: item.exerciseId,
@@ -131,7 +132,7 @@ export function createCustomSession(
   const exercises: ExerciseLog[] = slots.map((slot, idx) => {
     const item = plan.items[idx]
     const last = lastLogFor(sessions, slot.exerciseId, { skipRecover: true }) ?? lastLogFor(sessions, slot.exerciseId)
-    const ex = getExercise(slot.exerciseId)
+    const ex = getAnyExercise(slot.exerciseId)
     return {
       slotId: slot.label,
       exerciseId: slot.exerciseId,

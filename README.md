@@ -7,7 +7,7 @@ A personal training web app built with React 19, TypeScript, Vite, and **Cloudfl
 - **Custom Daily Plans**: Build your own daily exercise plans alongside Workout A & B (start blank or copy Workout A/B, reorder exercises, set custom sets/reps/rest/supersets) and launch them in the same guided workout player.
 - **Multi-User Accounts & Server-Side Sync (Cloudflare D1)**: Open username + password sign-up backed by PBKDF2 password hashing and `HttpOnly` session cookies. Every user shares the 24-exercise library while their custom plans, workout history, and settings are strictly isolated per account in Cloudflare D1 SQLite (with offline-first local caching).
 - **Alternating A/B Program & 8-Week Progression**: Tracks your current week and phase (Learn → Build → Push → Recover), suggests Workout A/B automatically, flags exercises ready to progress, and supports per-slot swap-ins and a no-door-anchor toggle.
-- **Exercise Library, History & Guide**: All 24 optimized WebP illustrations (`01.webp`–`24.webp`), per-exercise progress charts, monthly calendar (color-coded for A, B, and Custom), full training guide, and JSON backup export/import.
+- **Exercise Library, History & Guide**: 275 total exercises — the 24 core resistance band illustrations (`01.webp`–`24.webp`) plus **251 self-hosted exercises** (bodyweight, resistance/loop bands, and yoga mat/stretching) with 378 local WebP illustrations bundled right in `public/repdb/` (zero external CDN or API calls). Includes equipment/muscle filters, per-exercise progress charts, monthly calendar, full training guide, EN/RU localization, Light/Dark/Auto theme, and JSON backup export/import.
 
 ## Development
 ```bash
@@ -34,3 +34,6 @@ npm run dev:worker   # Serves ./dist + /api/* with local SQLite D1
    npm run db:migrate:remote
    ```
 3. Deploy (or merge to `main`), then each user can tap **Create account** or **Sign in** with their own username and password.
+
+## Attribution
+- Exercise data by [RepDB](https://repdb.co) (Free Tier, bundled for in-app use).

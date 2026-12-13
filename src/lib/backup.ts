@@ -1,8 +1,10 @@
 import { EXERCISES } from '../data/exercises'
 import { DEFAULT_SETTINGS, MAX_CUSTOM_PLANS } from './types'
-import type { BandLevel, CustomPlan, CustomPlanItem, ExerciseLog, Session, SetLog, Settings } from './types'
+import type { BandLevel, CustomPlan, CustomPlanItem, ExerciseId, ExerciseLog, Session, SetLog, Settings } from './types'
 
 const EXERCISE_IDS = new Set(EXERCISES.map((e) => e.id))
+const isExerciseId = (v: unknown): v is ExerciseId =>
+  (typeof v === 'number' && EXERCISE_IDS.has(v)) || (typeof v === 'string' && /^[0-9a-zA-Z_-]{1,80}$/.test(v))
 
 type Obj = Record<string, unknown>
 const isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -30,14 +32,14 @@ function toSet(v: unknown): SetLog | null {
 }
 
 function toExerciseLog(v: unknown): ExerciseLog | null {
-  if (!isObj(v) || typeof v.slotId !== 'string' || !EXERCISE_IDS.has(v.exerciseId as number) || !Array.isArray(v.sets)) return null
+  if (!isObj(v) || typeof v.slotId !== 'string' || !isExerciseId(v.exerciseId) || !Array.isArray(v.sets)) return null
   const sets = v.sets.map(toSet)
   if (!sets.length || sets.some((s) => s === null)) return null
-  return { slotId: v.slotId, exerciseId: v.exerciseId as number, sets: sets as SetLog[] }
+  return { slotId: v.slotId, exerciseId: v.exerciseId, sets: sets as SetLog[] }
 }
 
 function toPlanItem(v: unknown): CustomPlanItem | null {
-  if (!isObj(v) || !EXERCISE_IDS.has(v.exerciseId as number)) return null
+  if (!isObj(v) || !isExerciseId(v.exerciseId)) return null
   if (!isInt(v.sets, 1, 10) || !isInt(v.repMin, 1, 200) || !isInt(v.repMax, 1, 200) || !isInt(v.rest, 0, 600)) return null
   const per = v.per === 'side' || v.per === 'leg' ? v.per : ''
   const loadType = v.loadType === 'weight' || v.loadType === 'band' ? v.loadType : undefined
@@ -45,7 +47,7 @@ function toPlanItem(v: unknown): CustomPlanItem | null {
   const weight = isNum(v.weight) && v.weight > 0 && v.weight <= 1000 ? Math.round(v.weight * 10) / 10 : undefined
   const weightUnit = v.weightUnit === 'kg' || v.weightUnit === 'lb' ? v.weightUnit : undefined
   return {
-    exerciseId: v.exerciseId as number,
+    exerciseId: v.exerciseId,
     sets: v.sets,
     repMin: v.repMin,
     repMax: Math.max(v.repMin, v.repMax),

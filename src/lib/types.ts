@@ -46,14 +46,16 @@ export interface SetLog {
   done: boolean
 }
 
+export type ExerciseId = number | string
+
 export interface ExerciseLog {
   slotId: string
-  exerciseId: number
+  exerciseId: ExerciseId
   sets: SetLog[]
 }
 
 export interface CustomPlanItem {
-  exerciseId: number
+  exerciseId: ExerciseId
   sets: number
   repMin: number
   repMax: number

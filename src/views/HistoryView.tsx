@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { getExercise } from '../data/exercises'
+import { getAnyExercise, useCatalog } from '../data/catalog'
 import { WEEK_DAYS_RU } from '../data/exercises.ru'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
@@ -8,14 +8,13 @@ import {
   fmtDateL,
   fmtDurationL,
   formatLoadL,
-  localizeExercise,
   pluralReps,
   pluralSets,
   useI18n,
 } from '../lib/i18n'
 import { doneSets, totalReps } from '../lib/progress'
 import { useStore } from '../lib/store'
-import type { Session } from '../lib/types'
+import type { ExerciseId, Session } from '../lib/types'
 
 const DOW_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -26,10 +25,11 @@ function dayKey(d: Date): string {
 export function HistoryView() {
   const { sessions, deleteSession } = useStore()
   const { lang, t } = useI18n()
+  useCatalog()
   const [today] = useState(() => new Date())
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [open, setOpen] = useState<Session | null>(null)
-  const [detailEx, setDetailEx] = useState<number | null>(null)
+  const [detailEx, setDetailEx] = useState<ExerciseId | null>(null)
 
   const byDay = useMemo(() => {
     const map = new Map<string, Session[]>()
@@ -214,7 +214,7 @@ export function HistoryView() {
 
           <div className="card list">
             {open.exercises.map((e) => {
-              const ex = localizeExercise(getExercise(e.exerciseId), lang)
+              const ex = getAnyExercise(e.exerciseId, lang)
               const done = e.sets.filter((x) => x.done)
               return (
                 <button

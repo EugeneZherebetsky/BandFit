@@ -78,7 +78,8 @@ export function WorkoutPreview({
                 const id = resolveExercise(workout, slot, settings)
                 const ex = localizeExercise(getExercise(id), lang)
                 const note = anchorNoteL(id, settings, lang)
-                const options = slot.swaps ? [slot.exerciseId, ...slot.swaps] : null
+                const options =
+                  slot.swaps && typeof slot.exerciseId === 'number' ? [slot.exerciseId, ...slot.swaps] : null
                 return (
                   <div className="list-item" key={slot.label} style={{ alignItems: 'flex-start', flexWrap: 'wrap' }}>
                     <span className="slot-label">{slot.label}</span>
