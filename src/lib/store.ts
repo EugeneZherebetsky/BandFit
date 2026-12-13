@@ -1,16 +1,24 @@
 import { createContext, useContext } from 'react'
 import type { ActiveSession } from './session'
-import type { Session, Settings } from './types'
+import type { CustomPlan, Session, Settings, SyncStatus } from './types'
 
 export interface Store {
   settings: Settings
   sessions: Session[]
+  customPlans: CustomPlan[]
   active: ActiveSession | null
+  syncKey: string
+  syncStatus: SyncStatus
+  syncError: string | null
+  lastSyncedAt: number | null
   updateSettings: (patch: Partial<Settings>) => void
   setActive: (next: ActiveSession | null | ((prev: ActiveSession | null) => ActiveSession | null)) => void
   saveSession: (s: Session) => void
   deleteSession: (id: string) => void
-  /** Replaces saved workouts with a validated backup. Throws a user-facing message if the file is unusable. */
+  savePlan: (p: CustomPlan) => void
+  deletePlan: (id: string) => void
+  setSyncKey: (key: string) => void
+  syncNow: (overrideKey?: string) => Promise<{ ok: boolean; message: string }>
   importData: (data: unknown) => { imported: number; dropped: number }
   resetAll: () => void
 }
@@ -26,7 +34,9 @@ export function useStore(): Store {
 export const STORAGE_KEYS = {
   settings: 'bandfit.settings.v1',
   sessions: 'bandfit.sessions.v1',
+  plans: 'bandfit.plans.v1',
   active: 'bandfit.active.v1',
+  syncKey: 'bandfit.syncKey.v1',
 } as const
 
 export function readJSON<T>(key: string, fallback: T): T {

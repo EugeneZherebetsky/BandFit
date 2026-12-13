@@ -3,10 +3,10 @@ import { COOL_DOWN, WARM_UP } from './data/program'
 import { Icon } from './components/Icon'
 import type { IconName } from './components/Icon'
 import { StoreProvider } from './lib/StoreProvider'
-import { createSession } from './lib/session'
+import { createCustomSession, createSession } from './lib/session'
 import { useStore } from './lib/store'
 import { unlockAudio } from './lib/timer'
-import type { WorkoutId } from './lib/types'
+import type { CustomPlan, WorkoutId } from './lib/types'
 import { SessionView } from './session/SessionView'
 import { GuideView } from './views/GuideView'
 import { HistoryView } from './views/HistoryView'
@@ -43,10 +43,23 @@ function AppShell() {
   const startWorkout = (w: WorkoutId) => {
     unlockAudio()
     if (active && active.workout !== w) {
-      if (!window.confirm(`You already have Workout ${active.workout} in progress. Replace it with Workout ${w}?`)) return
+      const label = active.planName ?? `Workout ${active.workout}`
+      if (!window.confirm(`You already have ${label} in progress. Replace it with Workout ${w}?`)) return
     }
     if (!active || active.workout !== w) {
       setActive(createSession(w, sessions, settings, WARM_UP.length, COOL_DOWN.length))
+    }
+    setSessionOpen(true)
+  }
+
+  const startCustomPlan = (plan: CustomPlan) => {
+    unlockAudio()
+    if (active && active.planId !== plan.id) {
+      const label = active.planName ?? `Workout ${active.workout}`
+      if (!window.confirm(`You already have ${label} in progress. Replace it with ${plan.name}?`)) return
+    }
+    if (!active || active.planId !== plan.id) {
+      setActive(createCustomSession(plan, sessions, settings, WARM_UP.length, COOL_DOWN.length))
     }
     setSessionOpen(true)
   }
@@ -76,7 +89,14 @@ function AppShell() {
       </nav>
 
       <main className="main">
-        {tab === 'home' && <HomeView onStart={startWorkout} onResume={() => setSessionOpen(true)} />}
+        {tab === 'home' && (
+          <HomeView
+            onStart={startWorkout}
+            onStartCustom={startCustomPlan}
+            onResume={() => setSessionOpen(true)}
+            onToast={showToast}
+          />
+        )}
         {tab === 'library' && <LibraryView />}
         {tab === 'history' && <HistoryView />}
         {tab === 'guide' && <GuideView />}

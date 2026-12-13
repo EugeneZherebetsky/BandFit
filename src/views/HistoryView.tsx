@@ -90,7 +90,7 @@ export function HistoryView() {
                 data-w={last?.workout}
                 disabled={!last}
                 onClick={() => last && setOpen(last)}
-                title={last ? `Workout ${last.workout} · ${fmtDuration(last.durationSec)}` : undefined}
+                title={last ? `${last.planName ?? `Workout ${last.workout}`} · ${fmtDuration(last.durationSec)}` : undefined}
               >
                 {date.getDate()}
               </button>
@@ -106,6 +106,10 @@ export function HistoryView() {
           <span>
             <i style={{ background: 'var(--info)' }} />
             Workout B
+          </span>
+          <span>
+            <i style={{ background: 'var(--band)' }} />
+            Custom
           </span>
         </div>
       </section>
@@ -126,11 +130,11 @@ export function HistoryView() {
             {recent.map((s) => (
               <button type="button" className="list-item" key={s.id} onClick={() => setOpen(s)} id={`history-${s.id}`}>
                 <span className="w-badge" data-w={s.workout}>
-                  {s.workout}
+                  {s.workout === 'Custom' ? (s.planName?.slice(0, 1).toUpperCase() ?? 'C') : s.workout}
                 </span>
                 <div className="grow">
                   <div style={{ fontWeight: 750 }}>
-                    Workout {s.workout} <span className="small muted">· Week {s.week}</span>
+                    {s.planName ?? `Workout ${s.workout}`} <span className="small muted">· Week {s.week}</span>
                   </div>
                   <div className="small muted">
                     {fmtDate(s.startedAt)} · {fmtDuration(s.durationSec)} · {doneSets(s)} {doneSets(s) === 1 ? 'set' : 'sets'} · {totalReps(s)}{' '}
@@ -147,7 +151,7 @@ export function HistoryView() {
 
       {open && (
         <Sheet
-          title={`Workout ${open.workout}`}
+          title={open.planName ?? `Workout ${open.workout}`}
           eyebrow={`Week ${open.week} · ${fmtDate(open.startedAt, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}`}
           onClose={() => setOpen(null)}
           id="session-detail"

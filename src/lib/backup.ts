@@ -1,6 +1,6 @@
 import { EXERCISES } from '../data/exercises'
 import { DEFAULT_SETTINGS } from './types'
-import type { BandLevel, ExerciseLog, Session, SetLog, Settings } from './types'
+import type { BandLevel, CustomPlan, CustomPlanItem, ExerciseLog, Session, SetLog, Settings } from './types'
 
 const EXERCISE_IDS = new Set(EXERCISES.map((e) => e.id))
 
@@ -29,11 +29,53 @@ function toExerciseLog(v: unknown): ExerciseLog | null {
   return { slotId: v.slotId, exerciseId: v.exerciseId as number, sets: sets as SetLog[] }
 }
 
+function toPlanItem(v: unknown): CustomPlanItem | null {
+  if (!isObj(v) || !EXERCISE_IDS.has(v.exerciseId as number)) return null
+  if (!isInt(v.sets, 1, 10) || !isInt(v.repMin, 1, 200) || !isInt(v.repMax, 1, 200) || !isInt(v.rest, 0, 600)) return null
+  const per = v.per === 'side' || v.per === 'leg' ? v.per : ''
+  return {
+    exerciseId: v.exerciseId as number,
+    sets: v.sets,
+    repMin: v.repMin,
+    repMax: Math.max(v.repMin, v.repMax),
+    per,
+    rest: v.rest,
+  }
+}
+
+export function toCustomPlan(v: unknown): CustomPlan | null {
+  if (!isObj(v)) return null
+  if (typeof v.id !== 'string' || !v.id || typeof v.name !== 'string' || !v.name.trim()) return null
+  if (!Array.isArray(v.items) || v.items.length === 0) return null
+  const items = v.items.map(toPlanItem)
+  if (items.some((x) => x === null)) return null
+  const createdAt = isNum(v.createdAt) ? v.createdAt : Date.now()
+  const updatedAt = isNum(v.updatedAt) ? v.updatedAt : createdAt
+  return {
+    id: v.id,
+    name: v.name.trim(),
+    notes: typeof v.notes === 'string' && v.notes.trim() ? v.notes.trim() : undefined,
+    items: items as CustomPlanItem[],
+    createdAt,
+    updatedAt,
+  }
+}
+
+export function cleanPlans(list: unknown): CustomPlan[] {
+  if (!Array.isArray(list)) return []
+  const byId = new Map<string, CustomPlan>()
+  for (const item of list) {
+    const p = toCustomPlan(item)
+    if (p) byId.set(p.id, p)
+  }
+  return [...byId.values()].sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
 /** Returns a clean Session, or null when the value is not a valid saved workout. */
 export function toSession(v: unknown): Session | null {
   if (!isObj(v)) return null
-  const { id, workout, startedAt, endedAt, durationSec, week, effort, notes } = v
-  if (typeof id !== 'string' || !id || (workout !== 'A' && workout !== 'B')) return null
+  const { id, workout, planId, planName, startedAt, endedAt, durationSec, week, effort, notes } = v
+  if (typeof id !== 'string' || !id || (workout !== 'A' && workout !== 'B' && workout !== 'Custom')) return null
   if (!isNum(startedAt) || !isNum(endedAt) || !isNum(durationSec) || durationSec < 0 || !isInt(week, 1, 10_000)) return null
   if (!Array.isArray(v.exercises) || v.exercises.length === 0) return null
   const exercises = v.exercises.map(toExerciseLog)
@@ -41,6 +83,8 @@ export function toSession(v: unknown): Session | null {
   return {
     id,
     workout,
+    ...(typeof planId === 'string' && planId ? { planId } : {}),
+    ...(typeof planName === 'string' && planName.trim() ? { planName: planName.trim() } : {}),
     startedAt,
     endedAt,
     durationSec,
@@ -82,9 +126,20 @@ export function cleanSettings(v: unknown): Settings {
 }
 
 /** Validates a parsed backup file. Throws a user-facing message when it is not usable. */
-export function parseBackup(data: unknown): { settings: Settings | null; sessions: Session[]; dropped: number } {
+export function parseBackup(data: unknown): {
+  settings: Settings | null
+  sessions: Session[]
+  customPlans: CustomPlan[]
+  dropped: number
+} {
   if (!isObj(data) || !Array.isArray(data.sessions)) throw new Error('This file does not look like a BandFit backup.')
   const { sessions, dropped } = cleanSessions(data.sessions)
   if (data.sessions.length > 0 && sessions.length === 0) throw new Error('None of the workouts in this backup could be read.')
-  return { settings: data.settings === undefined ? null : cleanSettings(data.settings), sessions, dropped }
+  const customPlans = cleanPlans(data.customPlans)
+  return {
+    settings: data.settings === undefined ? null : cleanSettings(data.settings),
+    sessions,
+    customPlans,
+    dropped,
+  }
 }
