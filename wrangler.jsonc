@@ -16,8 +16,7 @@
     {
       "binding": "DB",
       "database_name": "bandfit-db",
-      // Replace with the UUID printed by `npx wrangler d1 create bandfit-db`
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "73b8273c-c530-486b-aebb-31095b632a6d",
       "migrations_dir": "migrations"
     }
   ],
