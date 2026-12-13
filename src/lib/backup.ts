@@ -137,6 +137,7 @@ export function cleanSettings(v: unknown): Settings {
   if (isInt(v.restOffset, -600, 600)) out.restOffset = v.restOffset
   if (v.weightUnit === 'kg' || v.weightUnit === 'lb') out.weightUnit = v.weightUnit
   if (v.lang === 'en' || v.lang === 'ru') out.lang = v.lang
+  if (v.catalogLang === 'en' || v.catalogLang === 'de' || v.catalogLang === 'es') out.catalogLang = v.catalogLang
   if (v.theme === 'light' || v.theme === 'dark' || v.theme === 'system') out.theme = v.theme
   if (isObj(v.swaps)) {
     for (const [key, id] of Object.entries(v.swaps)) if (EXERCISE_IDS.has(id as number)) out.swaps[key] = id as number

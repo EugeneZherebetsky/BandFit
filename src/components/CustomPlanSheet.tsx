@@ -3,11 +3,11 @@ import {
   allCatalogUnified,
   allCoreUnified,
   exerciseThumb,
+  formatSlug,
   getAnyExercise,
   useCatalog,
 } from '../data/catalog'
-import type { CatalogEquipment } from '../data/catalog'
-import { EXERCISES, MUSCLE_GROUPS } from '../data/exercises'
+import { MUSCLE_GROUPS } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
 import { WORKOUTS } from '../data/program'
 import { bandLabelL, localizeGroup, pluralExercises, unitLabel, useI18n } from '../lib/i18n'
@@ -18,7 +18,17 @@ import type { BandLevel, CustomPlan, CustomPlanItem, ExerciseId, WeightUnit, Wor
 import { Icon } from './Icon'
 import { Sheet } from './ui'
 
-type EquipFilter = 'all' | 'core' | CatalogEquipment
+const WEIGHTED_EQUIPMENT = new Set([
+  'dumbbell',
+  'barbell',
+  'kettlebell',
+  'ez_bar',
+  'cable',
+  'smith_machine',
+  'plates',
+  'trap_bar',
+  'leg_press',
+])
 
 function defaultItemFor(exerciseId: ExerciseId): CustomPlanItem {
   const ex = getAnyExercise(exerciseId)
@@ -39,15 +49,17 @@ function defaultItemFor(exerciseId: ExerciseId): CustomPlanItem {
       }
     }
   }
+  const preferWeight = WEIGHTED_EQUIPMENT.has(ex.equipmentSlug)
   return {
     exerciseId,
     sets: 3,
-    repMin: 12,
+    repMin: 10,
     repMax: 15,
     per: ex.unilateral ? 'side' : '',
     rest: 60,
-    loadType: 'band',
+    loadType: preferWeight ? 'weight' : 'band',
     band: ex.band,
+    ...(preferWeight ? { weight: 10 } : {}),
   }
 }
 
@@ -84,31 +96,39 @@ export function CustomPlanSheet({
   const [name, setName] = useState(initial?.name ?? '')
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [items, setItems] = useState<CustomPlanItem[]>(() => initial?.items.map((x) => ({ ...x })) ?? [])
-  const [equip, setEquip] = useState<EquipFilter>('all')
+  const [equip, setEquip] = useState<string>('all')
   const [group, setGroup] = useState<'All' | MuscleGroup>('All')
   const [query, setQuery] = useState('')
   const [pickerLimit, setPickerLimit] = useState(PICKER_PAGE)
 
   const allExercises = useMemo(
-    () => [...allCoreUnified(lang), ...allCatalogUnified(catalogItems, lang)],
-    [catalogItems, lang],
+    () => [...allCoreUnified(lang), ...allCatalogUnified(catalogItems, lang, settings.catalogLang)],
+    [catalogItems, lang, settings.catalogLang],
   )
+
+  const equipmentOptions = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const c of catalogItems) {
+      const slug = c.equipment ?? 'bodyweight'
+      map.set(slug, (map.get(slug) ?? 0) + 1)
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1])
+  }, [catalogItems])
 
   const catalog = useMemo(() => {
     const q = query.trim().toLowerCase()
     const numQ = q.replace('#', '').replace('№', '')
     return allExercises.filter((e) => {
-      if (equip !== 'all' && e.equipment !== equip) return false
+      if (equip === 'bands') {
+        if (e.equipmentSlug !== 'resistance_band' && e.equipmentSlug !== 'loop_band') return false
+      } else if (equip === 'stretching') {
+        if (e.category !== 'stretching') return false
+      } else if (equip !== 'all' && e.equipmentSlug !== equip) {
+        return false
+      }
       if (group !== 'All' && e.group !== group) return false
       if (!q) return true
-      const raw = typeof e.id === 'number' ? EXERCISES.find((x) => x.id === e.id) : undefined
-      return (
-        e.name.toLowerCase().includes(q) ||
-        e.focus.toLowerCase().includes(q) ||
-        e.bandLabel.toLowerCase().includes(q) ||
-        (raw && raw.name.toLowerCase().includes(q)) ||
-        (typeof e.id === 'number' && String(e.id) === numQ)
-      )
+      return e.searchText.includes(q) || (typeof e.id === 'number' && String(e.id) === numQ)
     })
   }, [allExercises, equip, group, query])
 
@@ -241,7 +261,7 @@ export function CustomPlanSheet({
         ) : (
           <div className="card list">
             {items.map((item, i) => {
-              const ex = getAnyExercise(item.exerciseId, lang)
+              const ex = getAnyExercise(item.exerciseId, lang, settings.catalogLang)
               const loadType = item.loadType ?? (item.weight ? 'weight' : 'band')
               const unit = item.weightUnit ?? settings.weightUnit
               return (
@@ -448,7 +468,10 @@ export function CustomPlanSheet({
               ['core', t('Core (24)', 'Базовые (24)')],
               ['bodyweight', t('Bodyweight', 'Свой вес')],
               ['bands', t('Bands', 'Ленты')],
-              ['mat', t('Mat / Stretch', 'Коврик')],
+              ['dumbbell', t('Dumbbell', 'Гантели')],
+              ['barbell', t('Barbell', 'Штанга')],
+              ['kettlebell', t('Kettlebell', 'Гиря')],
+              ['stretching', t('Stretching', 'Растяжка')],
             ] as const
           ).map(([id, label]) => (
             <button
@@ -465,6 +488,24 @@ export function CustomPlanSheet({
             </button>
           ))}
         </div>
+        <select
+          className="input"
+          style={{ padding: '7px 10px', fontSize: '0.84rem' }}
+          aria-label={t('All 64 equipment types', 'Все 64 вида оборудования')}
+          value={equip === 'bands' || equip === 'stretching' ? 'all' : equip}
+          onChange={(e) => {
+            setEquip(e.target.value)
+            setPickerLimit(PICKER_PAGE)
+          }}
+        >
+          <option value="all">{t('All equipment (64+)', 'Всё оборудование (64+)')}</option>
+          <option value="core">{t('Core BandFit Guide (24)', 'Базовый гид BandFit (24)')}</option>
+          {equipmentOptions.map(([slug, n]) => (
+            <option key={slug} value={slug}>
+              {formatSlug(slug)} ({n})
+            </option>
+          ))}
+        </select>
         <div className="chips" role="group" aria-label={t('Filter exercises', 'Фильтр упражнений')}>
           <button
             type="button"

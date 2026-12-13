@@ -49,7 +49,7 @@ export function RestScreen({
   const step = session.queue[session.cursor]
   const nextLog = step ? session.exercises[step.ex] : null
   const nextSlot = step ? session.slots[step.ex] : null
-  const nextEx = nextLog ? getAnyExercise(nextLog.exerciseId, lang) : null
+  const nextEx = nextLog ? getAnyExercise(nextLog.exerciseId, lang, settings.catalogLang) : null
 
   return (
     <div className="rest" role="timer" aria-live="off">

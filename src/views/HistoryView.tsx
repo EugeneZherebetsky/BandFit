@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { getAnyExercise, useCatalog } from '../data/catalog'
+import { estimateSessionCalories, getAnyExercise, useCatalog } from '../data/catalog'
 import { WEEK_DAYS_RU } from '../data/exercises.ru'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
@@ -23,7 +23,7 @@ function dayKey(d: Date): string {
 }
 
 export function HistoryView() {
-  const { sessions, deleteSession } = useStore()
+  const { sessions, settings, deleteSession } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
   const [today] = useState(() => new Date())
@@ -157,7 +157,7 @@ export function HistoryView() {
                   </div>
                   <div className="small muted">
                     {fmtDateL(s.startedAt, lang)} · {fmtDurationL(s.durationSec, lang)} · {pluralSets(doneSets(s), lang)} ·{' '}
-                    {pluralReps(totalReps(s), lang)}
+                    {pluralReps(totalReps(s), lang)} · ~{estimateSessionCalories(s.exercises, s.durationSec)} {t('kcal', 'ккал')}
                   </div>
                 </div>
                 {s.effort !== undefined && <span className="tag">RPE {s.effort}</span>}
@@ -180,7 +180,7 @@ export function HistoryView() {
           onClose={() => setOpen(null)}
           id="session-detail"
         >
-          <div className="stats">
+          <div className="stats" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
             <div className="card stat">
               <b className="num">{fmtDurationL(open.durationSec, lang)}</b>
               <span>{t('Time', 'Время')}</span>
@@ -192,6 +192,10 @@ export function HistoryView() {
             <div className="card stat">
               <b className="num">{totalReps(open)}</b>
               <span>{t('Reps', 'Повторы')}</span>
+            </div>
+            <div className="card stat">
+              <b className="num">~{estimateSessionCalories(open.exercises, open.durationSec)}</b>
+              <span>{t('kcal', 'ккал')}</span>
             </div>
           </div>
 
@@ -214,7 +218,7 @@ export function HistoryView() {
 
           <div className="card list">
             {open.exercises.map((e) => {
-              const ex = getAnyExercise(e.exerciseId, lang)
+              const ex = getAnyExercise(e.exerciseId, lang, settings.catalogLang)
               const done = e.sets.filter((x) => x.done)
               return (
                 <button

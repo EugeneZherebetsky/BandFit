@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { getAnyExercise, useCatalog } from '../data/catalog'
+import { estimateSessionCalories, getAnyExercise, useCatalog } from '../data/catalog'
 import { COOL_DOWN_RU, SAFETY_RU, WARM_UP_RU } from '../data/exercises.ru'
 import { COOL_DOWN, SAFETY, WARM_UP, toBlocks } from '../data/program'
 import { ExerciseSheet } from '../components/ExerciseSheet'
@@ -457,7 +457,7 @@ function MainStep({
   const slot = s.slots[st.ex]
   const log = s.exercises[st.ex]
   const set = log.sets[st.set]
-  const ex = getAnyExercise(log.exerciseId, lang)
+  const ex = getAnyExercise(log.exerciseId, lang, settings.catalogLang)
   const block = toBlocks(s.slots).find((b) => b.some((x) => x.label === slot.label)) ?? [slot]
   const last = lastLogFor(sessions, ex.id)
   const maxed = last ? hitTopOfRange(last.log, slot.repMax) : false
@@ -676,6 +676,8 @@ function FinishSummary({
 }) {
   const t = (en: string, ru: string) => (lang === 'ru' ? ru : en)
   const reps = s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0), 0)
+  const durSec = elapsedMs(s, now) / 1000
+  const kcal = estimateSessionCalories(s.exercises, durSec)
   const levelUps = s.exercises
     .map((e, i) => ({ e, slot: s.slots[i] }))
     .filter(({ e, slot }) => hitTopOfRange(e, slot.repMax))
@@ -699,9 +701,9 @@ function FinishSummary({
           })}
         </p>
       </div>
-      <div className="stats">
+      <div className="stats" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
         <div className="card stat">
-          <b className="num">{fmtDurationL(elapsedMs(s, now) / 1000, lang)}</b>
+          <b className="num">{fmtDurationL(durSec, lang)}</b>
           <span>{t('Time', 'Время')}</span>
         </div>
         <div className="card stat">
@@ -713,6 +715,10 @@ function FinishSummary({
         <div className="card stat">
           <b className="num">{reps}</b>
           <span>{t('Reps', 'Повторы')}</span>
+        </div>
+        <div className="card stat" id="finish-kcal">
+          <b className="num">~{kcal}</b>
+          <span>{t('kcal', 'ккал')}</span>
         </div>
       </div>
       {levelUps.length > 0 && (

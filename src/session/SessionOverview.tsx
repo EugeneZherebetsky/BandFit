@@ -5,6 +5,8 @@ import { Sheet } from '../components/ui'
 import { formatLoadL, repsLabelL, useI18n } from '../lib/i18n'
 import type { ActiveSession } from '../lib/session'
 
+import { useStore } from '../lib/store'
+
 export function SessionOverview({
   session,
   onClose,
@@ -20,6 +22,7 @@ export function SessionOverview({
   onAddSet: (exIndex: number) => void
   onEnd: () => void
 }) {
+  const { settings } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
   const current = session.stage === 'main' ? session.queue[session.cursor] : undefined
@@ -35,7 +38,7 @@ export function SessionOverview({
           {block.map((slot) => {
             const i = session.slots.indexOf(slot)
             const log = session.exercises[i]
-            const ex = getAnyExercise(log.exerciseId, lang)
+            const ex = getAnyExercise(log.exerciseId, lang, settings.catalogLang)
             const isCurrent = current?.ex === i
             const doneCount = log.sets.filter((s) => s.done).length
             return (

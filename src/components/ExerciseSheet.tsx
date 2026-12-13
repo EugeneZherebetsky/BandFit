@@ -1,4 +1,4 @@
-import { getAnyExercise, useCatalog } from '../data/catalog'
+import { estimateExerciseKcal, formatSlug, getAnyExercise, muscleIconUrl, useCatalog } from '../data/catalog'
 import { WORKOUTS } from '../data/program'
 import {
   anchorNoteL,
@@ -11,7 +11,7 @@ import {
 } from '../lib/i18n'
 import { historyFor, lastLogFor } from '../lib/progress'
 import { useStore } from '../lib/store'
-import type { ExerciseId, Language } from '../lib/types'
+import type { CatalogLang, ExerciseId, Language } from '../lib/types'
 import { Icon } from './Icon'
 import { LineChart, Sheet } from './ui'
 
@@ -25,10 +25,10 @@ function levelLabel(level: string, lang: Language): string {
 }
 
 export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => void }) {
-  const { sessions, settings } = useStore()
+  const { sessions, settings, updateSettings } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
-  const ex = getAnyExercise(id, lang)
+  const ex = getAnyExercise(id, lang, settings.catalogLang)
   const groupTitle = localizeGroup(ex.group, lang, ex.group, '').title
   const history = historyFor(sessions, id)
   const last = lastLogFor(sessions, id)
@@ -44,9 +44,30 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
       : []
 
   const eyebrow = ex.isCore ? `#${ex.id} · ${groupTitle}` : `${ex.bandLabel} · ${groupTitle}`
+  const kcal10 = estimateExerciseKcal(ex.met, 10)
 
   return (
     <Sheet title={ex.name} eyebrow={eyebrow} onClose={onClose} id="exercise-sheet">
+      {!ex.isCore && (
+        <div className="row between wrap" style={{ gap: 8 }}>
+          <span className="tiny muted">{t('Description language', 'Язык описания')}</span>
+          <div className="seg" role="group" aria-label={t('Catalog language', 'Язык каталога')}>
+            {(['en', 'de', 'es'] as CatalogLang[]).map((cl) => (
+              <button
+                key={cl}
+                type="button"
+                id={`sheet-lang-${cl}`}
+                style={{ padding: '4px 10px', fontSize: '0.78rem' }}
+                aria-pressed={settings.catalogLang === cl}
+                onClick={() => updateSettings({ catalogLang: cl })}
+              >
+                {cl.toUpperCase()}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {ex.images.length > 1 ? (
         <div className="figure-pair">
           {ex.images.slice(0, 2).map((src, idx) => (
@@ -58,13 +79,14 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
         </div>
       ) : (
         <div className="figure">
-          <img src={ex.images[0]} alt={ex.name} width={1200} height={982} />
+          <img src={ex.images[0]} alt={ex.name} width={512} height={512} />
         </div>
       )}
 
       <div className="row wrap">
         <span className="tag tag-band">
-          <Icon name="band" /> {ex.bandLabel}
+          {ex.equipmentIcon ? <img src={ex.equipmentIcon} alt="" className="meta-icon" /> : <Icon name="band" />}
+          {ex.bandLabel}
         </span>
         {ex.needsAnchor && (
           <span className="tag tag-info">
@@ -73,8 +95,14 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
         )}
         {ex.isNew && <span className="tag tag-accent">{t('New', 'Новое')}</span>}
         {ex.usage && <span className="tag">{ex.usage}</span>}
-        {ex.level && <span className="tag">{levelLabel(ex.level, lang)}</span>}
+        {ex.category && <span className="tag">{formatSlug(ex.category)}</span>}
+        {ex.difficulty && <span className="tag">{levelLabel(ex.difficulty, lang)}</span>}
+        {ex.mechanic && <span className="tag">{formatSlug(ex.mechanic)}</span>}
+        {ex.forceType && <span className="tag">{formatSlug(ex.forceType)}</span>}
         {ex.unilateral && <span className="tag">{t('Unilateral', 'Поочерёдно')}</span>}
+        <span className="tag num" id="exercise-met">
+          MET {ex.met.toFixed(1)} · ~{kcal10} {t('kcal / 10m', 'ккал / 10м')}
+        </span>
       </div>
 
       {ex.description && <p className="small muted">{ex.description}</p>}
@@ -82,6 +110,12 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
       <dl className="kv">
         <dt>{t('Setup', 'Исходное')}</dt>
         <dd>{ex.setup}</dd>
+        {ex.bodyPart && (
+          <>
+            <dt>{t('Body part', 'Зона')}</dt>
+            <dd>{formatSlug(ex.bodyPart)}</dd>
+          </>
+        )}
         {ex.focus && (
           <>
             <dt>{t('Focus', 'Мышцы')}</dt>
@@ -89,6 +123,32 @@ export function ExerciseSheet({ id, onClose }: { id: ExerciseId; onClose: () => 
           </>
         )}
       </dl>
+
+      {ex.primaryMuscles.length > 0 && (
+        <section className="stack" style={{ gap: 8 }}>
+          <h3>{t('Target & secondary muscles', 'Целевые и вспомогательные мышцы')}</h3>
+          <div className="row wrap" style={{ gap: 6 }}>
+            {ex.primaryMuscles.map((m) => {
+              const icon = muscleIconUrl(m)
+              return (
+                <span className="muscle-chip muscle-primary" key={`p-${m}`}>
+                  {icon && <img src={icon} alt="" className="meta-icon" loading="lazy" />}
+                  {formatSlug(m)}
+                </span>
+              )
+            })}
+            {ex.secondaryMuscles.map((m) => {
+              const icon = muscleIconUrl(m)
+              return (
+                <span className="muscle-chip" key={`s-${m}`}>
+                  {icon && <img src={icon} alt="" className="meta-icon" loading="lazy" />}
+                  {formatSlug(m)}
+                </span>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       {ex.instructions.length > 0 && (
         <section className="stack">

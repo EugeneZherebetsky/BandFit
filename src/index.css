@@ -1152,6 +1152,35 @@ textarea.input {
   letter-spacing: 0.02em;
 }
 
+.meta-icon {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 4px;
+  background: #fff;
+  padding: 1px;
+  flex: none;
+}
+
+.muscle-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  background: var(--bg-deep);
+  color: var(--ink-2);
+  border: 1px solid var(--line-soft);
+}
+
+.muscle-chip.muscle-primary {
+  background: var(--accent-soft);
+  color: var(--accent);
+  border-color: transparent;
+}
+
 .kv {
   display: grid;
   grid-template-columns: 76px 1fr;

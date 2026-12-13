@@ -1,62 +1,79 @@
 import { useMemo, useState } from 'react'
-import { allCatalogUnified, allCoreUnified, useCatalog } from '../data/catalog'
-import type { CatalogEquipment, UnifiedExercise } from '../data/catalog'
-import { EXERCISES, MUSCLE_GROUPS } from '../data/exercises'
+import { allCatalogUnified, allCoreUnified, formatSlug, useCatalog } from '../data/catalog'
+import type { UnifiedExercise } from '../data/catalog'
+import { MUSCLE_GROUPS } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
 import { localizeGroup, pluralExercises, useI18n } from '../lib/i18n'
-import type { ExerciseId } from '../lib/types'
+import { useStore } from '../lib/store'
+import type { CatalogLang, ExerciseId } from '../lib/types'
 
 type GroupFilter = 'All' | MuscleGroup | 'NoAnchor'
-type EquipFilter = 'all' | 'core' | CatalogEquipment
 
 const PAGE_SIZE = 30
 
 export function LibraryView() {
+  const { settings, updateSettings } = useStore()
   const { lang, t } = useI18n()
   const { items: catalogItems, loading } = useCatalog()
-  const [equip, setEquip] = useState<EquipFilter>('all')
+  const [equip, setEquip] = useState<string>('all')
+  const [category, setCategory] = useState<string>('all')
+  const [difficulty, setDifficulty] = useState<string>('all')
   const [filter, setFilter] = useState<GroupFilter>('All')
   const [query, setQuery] = useState('')
   const [limit, setLimit] = useState(PAGE_SIZE)
   const [detail, setDetail] = useState<ExerciseId | null>(null)
 
   const allExercises = useMemo<UnifiedExercise[]>(
-    () => [...allCoreUnified(lang), ...allCatalogUnified(catalogItems, lang)],
-    [catalogItems, lang],
+    () => [...allCoreUnified(lang), ...allCatalogUnified(catalogItems, lang, settings.catalogLang)],
+    [catalogItems, lang, settings.catalogLang],
   )
+
+  const equipmentOptions = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const c of catalogItems) {
+      const slug = c.equipment ?? 'bodyweight'
+      map.set(slug, (map.get(slug) ?? 0) + 1)
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1])
+  }, [catalogItems])
 
   const counts = useMemo(() => {
     let bodyweight = 0
     let bands = 0
-    let mat = 0
+    let dumbbell = 0
+    let barbell = 0
+    let kettlebell = 0
+    let stretching = 0
     for (const c of catalogItems) {
-      if (c.equipment === 'bodyweight') bodyweight += 1
-      else if (c.equipment === 'bands') bands += 1
-      else mat += 1
+      if (!c.equipment) bodyweight += 1
+      if (c.equipment === 'resistance_band' || c.equipment === 'loop_band') bands += 1
+      if (c.equipment === 'dumbbell') dumbbell += 1
+      if (c.equipment === 'barbell') barbell += 1
+      if (c.equipment === 'kettlebell') kettlebell += 1
+      if (c.category === 'stretching') stretching += 1
     }
-    return { total: 24 + catalogItems.length, core: 24, bodyweight, bands, mat }
+    return { total: 24 + catalogItems.length, core: 24, bodyweight, bands, dumbbell, barbell, kettlebell, stretching }
   }, [catalogItems])
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase()
     const numQ = q.replace('#', '').replace('№', '')
     return allExercises.filter((e) => {
-      if (equip !== 'all' && e.equipment !== equip) return false
+      if (equip === 'bands') {
+        if (e.equipmentSlug !== 'resistance_band' && e.equipmentSlug !== 'loop_band') return false
+      } else if (equip !== 'all' && e.equipmentSlug !== equip) {
+        return false
+      }
+      if (category !== 'all' && e.category !== category) return false
+      if (difficulty !== 'all' && e.difficulty !== difficulty) return false
       if (filter === 'NoAnchor' && e.needsAnchor) return false
       if (filter !== 'All' && filter !== 'NoAnchor' && e.group !== filter) return false
       if (!q) return true
-      const rawCore = typeof e.id === 'number' ? EXERCISES.find((x) => x.id === e.id) : undefined
-      return (
-        e.name.toLowerCase().includes(q) ||
-        e.focus.toLowerCase().includes(q) ||
-        e.bandLabel.toLowerCase().includes(q) ||
-        (rawCore && rawCore.name.toLowerCase().includes(q)) ||
-        (typeof e.id === 'number' && String(e.id) === numQ)
-      )
+      return e.searchText.includes(q) || (typeof e.id === 'number' && String(e.id) === numQ)
     })
-  }, [allExercises, equip, filter, query])
+  }, [allExercises, equip, category, difficulty, filter, query])
 
   const visible = useMemo(() => filtered.slice(0, limit), [filtered, limit])
 
@@ -68,7 +85,7 @@ export function LibraryView() {
     })).filter((g) => g.items.length > 0)
   }, [visible, lang])
 
-  const selectEquip = (next: EquipFilter) => {
+  const selectEquip = (next: string) => {
     setEquip(next)
     setLimit(PAGE_SIZE)
   }
@@ -87,6 +104,19 @@ export function LibraryView() {
           </span>
           <h1>{t('Exercise library', 'Каталог упражнений')}</h1>
         </div>
+        <div className="seg" role="group" aria-label={t('Catalog language', 'Язык каталога')}>
+          {(['en', 'de', 'es'] as CatalogLang[]).map((cl) => (
+            <button
+              key={cl}
+              type="button"
+              id={`catalog-lang-${cl}`}
+              aria-pressed={settings.catalogLang === cl}
+              onClick={() => updateSettings({ catalogLang: cl })}
+            >
+              {cl.toUpperCase()}
+            </button>
+          ))}
+        </div>
       </header>
 
       <div className="search">
@@ -95,7 +125,10 @@ export function LibraryView() {
           type="search"
           id="library-search"
           className="input"
-          placeholder={t('Search exercise, muscle or #number…', 'Поиск по названию, мышце или номеру…')}
+          placeholder={t(
+            'Search EN / DE / ES name, muscle, equipment, or #number…',
+            'Поиск (EN / DE / ES), мышца, оборудование или номер…',
+          )}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)
@@ -104,52 +137,83 @@ export function LibraryView() {
         />
       </div>
 
-      <div className="chips" role="group" aria-label={t('Filter by equipment', 'Фильтр по оборудованию')}>
-        <button
-          type="button"
-          className="chip"
-          id="equip-all"
-          aria-pressed={equip === 'all'}
-          onClick={() => selectEquip('all')}
-        >
+      <div className="chips" role="group" aria-label={t('Quick equipment filter', 'Быстрый фильтр по оборудованию')}>
+        <button type="button" className="chip" id="equip-all" aria-pressed={equip === 'all'} onClick={() => selectEquip('all')}>
           {t(`All (${counts.total})`, `Все (${counts.total})`)}
         </button>
-        <button
-          type="button"
-          className="chip"
-          id="equip-core"
-          aria-pressed={equip === 'core'}
-          onClick={() => selectEquip('core')}
-        >
+        <button type="button" className="chip" id="equip-core" aria-pressed={equip === 'core'} onClick={() => selectEquip('core')}>
           {t(`Core guide (${counts.core})`, `Базовые (${counts.core})`)}
         </button>
-        <button
-          type="button"
-          className="chip"
-          id="equip-bodyweight"
-          aria-pressed={equip === 'bodyweight'}
-          onClick={() => selectEquip('bodyweight')}
-        >
+        <button type="button" className="chip" id="equip-bodyweight" aria-pressed={equip === 'bodyweight'} onClick={() => selectEquip('bodyweight')}>
           {t(`Bodyweight (${counts.bodyweight})`, `Свой вес (${counts.bodyweight})`)}
         </button>
-        <button
-          type="button"
-          className="chip"
-          id="equip-bands"
-          aria-pressed={equip === 'bands'}
-          onClick={() => selectEquip('bands')}
-        >
+        <button type="button" className="chip" id="equip-bands" aria-pressed={equip === 'bands'} onClick={() => selectEquip('bands')}>
           {t(`Bands (${counts.bands})`, `Ленты (${counts.bands})`)}
         </button>
-        <button
-          type="button"
-          className="chip"
-          id="equip-mat"
-          aria-pressed={equip === 'mat'}
-          onClick={() => selectEquip('mat')}
-        >
-          {t(`Mat / Stretch (${counts.mat})`, `Коврик / растяжка (${counts.mat})`)}
+        <button type="button" className="chip" id="equip-dumbbell" aria-pressed={equip === 'dumbbell'} onClick={() => selectEquip('dumbbell')}>
+          {t(`Dumbbell (${counts.dumbbell})`, `Гантели (${counts.dumbbell})`)}
         </button>
+        <button type="button" className="chip" id="equip-barbell" aria-pressed={equip === 'barbell'} onClick={() => selectEquip('barbell')}>
+          {t(`Barbell (${counts.barbell})`, `Штанга (${counts.barbell})`)}
+        </button>
+        <button type="button" className="chip" id="equip-kettlebell" aria-pressed={equip === 'kettlebell'} onClick={() => selectEquip('kettlebell')}>
+          {t(`Kettlebell (${counts.kettlebell})`, `Гиря (${counts.kettlebell})`)}
+        </button>
+      </div>
+
+      <div className="row wrap" style={{ gap: 8 }}>
+        <select
+          className="input"
+          id="library-equipment-select"
+          style={{ width: 'auto', minWidth: 165, padding: '7px 10px', fontSize: '0.84rem' }}
+          aria-label={t('All 64 equipment types', 'Все 64 вида оборудования')}
+          value={equip === 'bands' ? 'all' : equip}
+          onChange={(e) => selectEquip(e.target.value)}
+        >
+          <option value="all">{t('All equipment (64+)', 'Всё оборудование (64+)')}</option>
+          <option value="core">{t('Core BandFit Guide (24)', 'Базовый гид BandFit (24)')}</option>
+          {equipmentOptions.map(([slug, n]) => (
+            <option key={slug} value={slug}>
+              {formatSlug(slug)} ({n})
+            </option>
+          ))}
+        </select>
+
+        <select
+          className="input"
+          id="library-category-select"
+          style={{ width: 'auto', minWidth: 140, padding: '7px 10px', fontSize: '0.84rem' }}
+          aria-label={t('Filter by category', 'Фильтр по категории')}
+          value={category}
+          onChange={(e) => {
+            setCategory(e.target.value)
+            setLimit(PAGE_SIZE)
+          }}
+        >
+          <option value="all">{t('All categories', 'Все категории')}</option>
+          <option value="strength">{t('Strength', 'Силовые')}</option>
+          <option value="stretching">{t(`Stretching (${counts.stretching})`, `Растяжка (${counts.stretching})`)}</option>
+          <option value="cardio">{t('Cardio', 'Кардио')}</option>
+          <option value="olympic">{t('Olympic', 'Олимпийские')}</option>
+          <option value="plyometrics">{t('Plyometrics', 'Плиометрика')}</option>
+        </select>
+
+        <select
+          className="input"
+          id="library-difficulty-select"
+          style={{ width: 'auto', minWidth: 135, padding: '7px 10px', fontSize: '0.84rem' }}
+          aria-label={t('Filter by difficulty', 'Фильтр по сложности')}
+          value={difficulty}
+          onChange={(e) => {
+            setDifficulty(e.target.value)
+            setLimit(PAGE_SIZE)
+          }}
+        >
+          <option value="all">{t('Any difficulty', 'Любая сложность')}</option>
+          <option value="beginner">{t('Beginner', 'Начинающий')}</option>
+          <option value="intermediate">{t('Intermediate', 'Средний')}</option>
+          <option value="advanced">{t('Advanced', 'Продвинутый')}</option>
+        </select>
       </div>
 
       <div className="chips" role="group" aria-label={t('Filter by muscle group', 'Фильтр по группе мышц')}>
@@ -210,21 +274,16 @@ export function LibraryView() {
                   >
                     <div className="ex-card-img">
                       <img src={ex.images[0]} alt={ex.name} loading="lazy" width={512} height={512} />
-                      <span className="ex-num">
-                        {ex.isCore
-                          ? `#${ex.id}`
-                          : ex.equipment === 'bands'
-                            ? t('Band', 'Лента')
-                            : ex.equipment === 'mat'
-                              ? t('Mat', 'Коврик')
-                              : t('Body', 'Вес')}
-                      </span>
+                      <span className="ex-num">{ex.isCore ? `#${ex.id}` : `MET ${ex.met.toFixed(1)}`}</span>
                     </div>
                     <div className="ex-card-body">
                       <h3>{ex.name}</h3>
                       {ex.focus && <div className="tiny muted">{ex.focus}</div>}
                       <div className="row wrap" style={{ gap: 5, marginTop: 2 }}>
-                        <span className="tag tag-band">{ex.bandLabel}</span>
+                        <span className="tag tag-band">
+                          {ex.equipmentIcon && <img src={ex.equipmentIcon} alt="" className="meta-icon" loading="lazy" />}
+                          {ex.bandLabel}
+                        </span>
                         {ex.needsAnchor && (
                           <span className="tag tag-info">
                             <Icon name="anchor" /> {t('Anchor', 'Якорь')}
