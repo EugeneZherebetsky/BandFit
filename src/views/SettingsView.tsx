@@ -491,6 +491,20 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
         </div>
       </section>
 
+      <section className="card card-pad stack" id="about-credits">
+        <h3>{t('About & credits', 'О приложении')}</h3>
+        <p className="small muted">
+          {t('Exercise data by ', 'База упражнений: ')}
+          <a href="https://repdb.co" target="_blank" rel="noopener noreferrer" style={{ color: 'var(--accent)', fontWeight: 600 }}>
+            RepDB (repdb.co)
+          </a>
+          {t(
+            ' (Free Tier: 708 exercises, 1,231 flat WebP illustrations, 29 muscle icons, 64 equipment icons, and MET values — 100% self-hosted) alongside the 24-exercise Full-Body Resistance Band Workout Guide.',
+            ' (бесплатная редакция: 708 упражнений, 1 231 иллюстрация WebP, 29 иконок мышц, 64 иконки оборудования и MET для расчёта калорий — полностью локально) вместе с базовым руководством из 24 упражнений с резиновой лентой.',
+          )}
+        </p>
+      </section>
+
       {authModal && <AuthSheet initialMode={authModal} onClose={() => setAuthModal(null)} onSuccess={onToast} />}
     </div>
   )

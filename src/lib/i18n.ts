@@ -77,7 +77,8 @@ export function unitLabel(unit: WeightUnit, lang: Language): string {
   return unit
 }
 
-export function formatLoadL(set: Pick<SetLog, 'band' | 'weight' | 'weightUnit'>, lang: Language): string {
+export function formatLoadL(set: Pick<SetLog, 'loadType' | 'band' | 'weight' | 'weightUnit'>, lang: Language): string {
+  if (set.loadType === 'bodyweight') return lang === 'ru' ? 'Свой вес' : 'Bodyweight'
   if (typeof set.weight === 'number' && Number.isFinite(set.weight) && set.weight > 0) {
     const num = Number.isInteger(set.weight) ? String(set.weight) : set.weight.toFixed(1).replace(/\.0$/, '')
     return `${num} ${unitLabel(set.weightUnit ?? 'kg', lang)}`
@@ -92,8 +93,8 @@ export function repsLabelL(slot: Pick<Slot, 'repMin' | 'repMax' | 'per'>, lang: 
   return `${r} / ${slot.per}`
 }
 
-export function anchorNoteL(exerciseId: number, settings: Settings, lang: Language): string | null {
-  if (settings.hasDoorAnchor) return null
+export function anchorNoteL(exerciseId: number | string, settings: Settings, lang: Language): string | null {
+  if (settings.hasDoorAnchor || typeof exerciseId !== 'number') return null
   if (exerciseId === 22) {
     return lang === 'ru'
       ? 'Без якоря: оберните ленту вокруг прочной опоры или тяжёлой ножки стола.'

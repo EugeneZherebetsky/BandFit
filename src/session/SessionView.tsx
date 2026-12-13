@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react'
-import { exerciseImage, getExercise } from '../data/exercises'
+import { estimateSessionCalories, getAnyExercise, useCatalog } from '../data/catalog'
 import { COOL_DOWN_RU, SAFETY_RU, WARM_UP_RU } from '../data/exercises.ru'
 import { COOL_DOWN, SAFETY, WARM_UP, toBlocks } from '../data/program'
 import { ExerciseSheet } from '../components/ExerciseSheet'
@@ -10,7 +10,6 @@ import {
   bandLabelL,
   fmtDurationL,
   formatLoadL,
-  localizeExercise,
   localizePhase,
   localizeTarget,
   repsLabelL,
@@ -23,7 +22,7 @@ import type { ActiveSession, Stage } from '../lib/session'
 import { useStore } from '../lib/store'
 import { fmtClock, sounds, useNow, useWakeLock } from '../lib/timer'
 import { convertWeight } from '../lib/types'
-import type { BandLevel, Language, Session, Settings, WeightUnit } from '../lib/types'
+import type { BandLevel, ExerciseId, Language, LoadType, Session, Settings, WeightUnit } from '../lib/types'
 import { RestScreen } from './RestScreen'
 import { Routine } from './Routine'
 import { SessionOverview } from './SessionOverview'
@@ -31,8 +30,9 @@ import { SessionOverview } from './SessionOverview'
 export function SessionView({ onMinimize }: { onMinimize: () => void }) {
   const { active, setActive, settings, sessions, saveSession, updateSettings } = useStore()
   const { lang, ru, t } = useI18n()
+  useCatalog()
   const [overview, setOverview] = useState(false)
-  const [detail, setDetail] = useState<number | null>(null)
+  const [detail, setDetail] = useState<ExerciseId | null>(null)
   const now = useNow(250, !!active && active.pausedAt === null && active.stage !== 'finish')
   useWakeLock(settings.keepAwake && !!active)
 
@@ -119,6 +119,7 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
       set.done = true
       for (let j = st.set + 1; j < log.sets.length; j++) {
         if (!log.sets[j].done) {
+          log.sets[j].loadType = set.loadType
           log.sets[j].band = set.band
           log.sets[j].weight = set.weight
           log.sets[j].weightUnit = set.weightUnit
@@ -144,7 +145,13 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
       else x.cursor = next
     })
 
-  const setField = (patch: { reps?: number; band?: BandLevel; weight?: number | undefined; weightUnit?: WeightUnit }) =>
+  const setField = (patch: {
+    reps?: number
+    loadType?: LoadType | undefined
+    band?: BandLevel
+    weight?: number | undefined
+    weightUnit?: WeightUnit
+  }) =>
     update((x) => {
       const st = x.queue[x.cursor]
       Object.assign(x.exercises[st.ex].sets[st.set], patch)
@@ -288,7 +295,7 @@ export function SessionView({ onMinimize }: { onMinimize: () => void }) {
               {s.exercises[0] && (
                 <p className="small muted">
                   {t('Last move: one light set of', 'Последний шаг: один лёгкий подход —')}{' '}
-                  <b>{localizeExercise(getExercise(s.exercises[0].exerciseId), lang).name}</b>.
+                  <b>{getAnyExercise(s.exercises[0].exerciseId, lang).name}</b>.
                 </p>
               )}
             </>
@@ -448,8 +455,14 @@ function MainStep({
   lang: Language
   sessions: Session[]
   settings: Settings
-  onOpen: (id: number) => void
-  onField: (p: { reps?: number; band?: BandLevel; weight?: number | undefined; weightUnit?: WeightUnit }) => void
+  onOpen: (id: ExerciseId) => void
+  onField: (p: {
+    reps?: number
+    loadType?: LoadType | undefined
+    band?: BandLevel
+    weight?: number | undefined
+    weightUnit?: WeightUnit
+  }) => void
   phaseCue: string | null
 }) {
   const t = (en: string, ru: string) => (lang === 'ru' ? ru : en)
@@ -457,7 +470,7 @@ function MainStep({
   const slot = s.slots[st.ex]
   const log = s.exercises[st.ex]
   const set = log.sets[st.set]
-  const ex = localizeExercise(getExercise(log.exerciseId), lang)
+  const ex = getAnyExercise(log.exerciseId, lang)
   const block = toBlocks(s.slots).find((b) => b.some((x) => x.label === slot.label)) ?? [slot]
   const last = lastLogFor(sessions, ex.id)
   const maxed = last ? hitTopOfRange(last.log, slot.repMax) : false
@@ -468,20 +481,38 @@ function MainStep({
       ? `повт. / ${slot.per === 'side' ? 'сторону' : 'ногу'}`
       : `reps / ${slot.per}`
     : t('reps', 'повт.')
-  const usingWeight = typeof set.weight === 'number' && set.weight > 0
+  const loadMode: LoadType = set.loadType ?? (typeof set.weight === 'number' && set.weight > 0 ? 'weight' : 'band')
   const weightUnit = set.weightUnit ?? settings.weightUnit
   const weightStep = weightUnit === 'kg' ? 2.5 : 5
 
   return (
     <>
-      <button type="button" className="figure set-figure" style={{ padding: 0, cursor: 'zoom-in' }} onClick={() => onOpen(ex.id)} id="set-figure" aria-label={ex.name}>
-        <img src={exerciseImage(ex.id)} alt="" width={1200} height={982} />
-        {block.length > 1 && (
-          <span className="tag tag-accent">
-            {t('Superset', 'Суперсет')} {block.map((b) => b.label).join(' + ')}
-          </span>
-        )}
-      </button>
+      {ex.images.length > 1 ? (
+        <button
+          type="button"
+          className="figure-pair"
+          style={{ padding: 0, border: 0, background: 'none', cursor: 'zoom-in', textAlign: 'left', width: '100%' }}
+          onClick={() => onOpen(ex.id)}
+          id="set-figure"
+          aria-label={ex.name}
+        >
+          {ex.images.slice(0, 2).map((src, idx) => (
+            <div className="figure" key={src}>
+              <img src={src} alt="" loading="lazy" />
+              <span className="figure-cap">{idx === 0 ? t('Start', 'Старт') : t('Peak', 'Пик')}</span>
+            </div>
+          ))}
+        </button>
+      ) : (
+        <button type="button" className="figure set-figure" style={{ padding: 0, cursor: 'zoom-in' }} onClick={() => onOpen(ex.id)} id="set-figure" aria-label={ex.name}>
+          <img src={ex.images[0]} alt="" width={1200} height={982} />
+          {block.length > 1 && (
+            <span className="tag tag-accent">
+              {t('Superset', 'Суперсет')} {block.map((b) => b.label).join(' + ')}
+            </span>
+          )}
+        </button>
+      )}
 
       <div className="set-title">
         <div className="row between">
@@ -550,38 +581,55 @@ function MainStep({
 
       <div className="stack">
         <div className="row between wrap" style={{ gap: 8 }}>
-          <div className="seg" role="group" aria-label={t('Resistance or weight', 'Лента или вес')}>
+          <div className="seg" role="group" aria-label={t('Load type', 'Тип нагрузки')}>
+            <button
+              type="button"
+              id="load-mode-bodyweight"
+              style={{ padding: '5px 10px', fontSize: '0.82rem' }}
+              aria-pressed={loadMode === 'bodyweight'}
+              onClick={() => onField({ loadType: 'bodyweight', weight: undefined })}
+            >
+              {t('Bodyweight', 'Свой вес')}
+            </button>
             <button
               type="button"
               id="load-mode-band"
-              style={{ padding: '5px 12px', fontSize: '0.82rem' }}
-              aria-pressed={!usingWeight}
-              onClick={() => onField({ weight: undefined })}
+              style={{ padding: '5px 10px', fontSize: '0.82rem' }}
+              aria-pressed={loadMode === 'band'}
+              onClick={() => onField({ loadType: 'band', weight: undefined })}
             >
               {t('Band', 'Лента')}
             </button>
             <button
               type="button"
               id="load-mode-weight"
-              style={{ padding: '5px 12px', fontSize: '0.82rem' }}
-              aria-pressed={usingWeight}
-              onClick={() => onField({ weight: set.weight && set.weight > 0 ? set.weight : 10, weightUnit })}
+              style={{ padding: '5px 10px', fontSize: '0.82rem' }}
+              aria-pressed={loadMode === 'weight'}
+              onClick={() =>
+                onField({ loadType: 'weight', weight: set.weight && set.weight > 0 ? set.weight : 10, weightUnit })
+              }
             >
               {t('Weight', 'Вес')}
             </button>
           </div>
           <span className="tiny muted">
-            {usingWeight ? formatLoadL(set, lang) : `${bandLabelL(set.band, lang)} · ${t('suggested', 'реком.')} ${ex.bandLabel}`}
+            {loadMode === 'bodyweight'
+              ? t('Bodyweight · no external load', 'Свой вес · без отягощения')
+              : loadMode === 'weight'
+                ? formatLoadL(set, lang)
+                : `${bandLabelL(set.band, lang)} · ${t('suggested', 'реком.')} ${ex.bandLabel}`}
           </span>
         </div>
 
-        {usingWeight ? (
+        {loadMode === 'bodyweight' ? null : loadMode === 'weight' ? (
           <div className="stepper">
             <button
               type="button"
               id="weight-minus"
               aria-label={t('Less weight', 'Меньше вес')}
-              onClick={() => onField({ weight: Math.max(0.5, Math.round(((set.weight ?? 10) - weightStep) * 10) / 10), weightUnit })}
+              onClick={() =>
+                onField({ loadType: 'weight', weight: Math.max(0.5, Math.round(((set.weight ?? 10) - weightStep) * 10) / 10), weightUnit })
+              }
             >
               <Icon name="minus" />
             </button>
@@ -596,7 +644,7 @@ function MainStep({
                 style={{ width: 92, textAlign: 'center', fontSize: '1.35rem', fontWeight: 800, padding: '6px 8px' }}
                 aria-label={t('Weight value', 'Вес')}
                 value={set.weight ?? 10}
-                onChange={(e) => onField({ weight: Math.max(0.5, Number(e.target.value) || 0.5), weightUnit })}
+                onChange={(e) => onField({ loadType: 'weight', weight: Math.max(0.5, Number(e.target.value) || 0.5), weightUnit })}
               />
               <button
                 type="button"
@@ -605,7 +653,7 @@ function MainStep({
                 style={{ minHeight: 40, padding: '0 12px', fontSize: '0.85rem' }}
                 onClick={() => {
                   const nextUnit: WeightUnit = weightUnit === 'kg' ? 'lb' : 'kg'
-                  onField({ weight: convertWeight(set.weight ?? 10, weightUnit, nextUnit), weightUnit: nextUnit })
+                  onField({ loadType: 'weight', weight: convertWeight(set.weight ?? 10, weightUnit, nextUnit), weightUnit: nextUnit })
                 }}
               >
                 {unitLabel(weightUnit, lang)}
@@ -615,20 +663,24 @@ function MainStep({
               type="button"
               id="weight-plus"
               aria-label={t('More weight', 'Больше вес')}
-              onClick={() => onField({ weight: Math.min(1000, Math.round(((set.weight ?? 10) + weightStep) * 10) / 10), weightUnit })}
+              onClick={() =>
+                onField({ loadType: 'weight', weight: Math.min(1000, Math.round(((set.weight ?? 10) + weightStep) * 10) / 10), weightUnit })
+              }
             >
               <Icon name="plus" />
             </button>
           </div>
         ) : (
-          <BandPicker value={set.band} onChange={(b) => onField({ band: b, weight: undefined })} />
+          <BandPicker value={set.band} onChange={(b) => onField({ loadType: 'band', band: b, weight: undefined })} />
         )}
       </div>
 
-      <div className="callout">
-        <Icon name="info" />
-        <span>{ex.tip}</span>
-      </div>
+      {ex.tip && (
+        <div className="callout">
+          <Icon name="info" />
+          <span>{ex.tip}</span>
+        </div>
+      )}
     </>
   )
 }
@@ -656,6 +708,8 @@ function FinishSummary({
 }) {
   const t = (en: string, ru: string) => (lang === 'ru' ? ru : en)
   const reps = s.exercises.reduce((a, e) => a + e.sets.filter((x) => x.done).reduce((b, x) => b + x.reps, 0), 0)
+  const durSec = elapsedMs(s, now) / 1000
+  const kcal = estimateSessionCalories(s.exercises, durSec)
   const levelUps = s.exercises
     .map((e, i) => ({ e, slot: s.slots[i] }))
     .filter(({ e, slot }) => hitTopOfRange(e, slot.repMax))
@@ -679,9 +733,9 @@ function FinishSummary({
           })}
         </p>
       </div>
-      <div className="stats">
+      <div className="stats" style={{ gridTemplateColumns: 'repeat(4, 1fr)' }}>
         <div className="card stat">
-          <b className="num">{fmtDurationL(elapsedMs(s, now) / 1000, lang)}</b>
+          <b className="num">{fmtDurationL(durSec, lang)}</b>
           <span>{t('Time', 'Время')}</span>
         </div>
         <div className="card stat">
@@ -694,13 +748,17 @@ function FinishSummary({
           <b className="num">{reps}</b>
           <span>{t('Reps', 'Повторы')}</span>
         </div>
+        <div className="card stat" id="finish-kcal">
+          <b className="num">~{kcal}</b>
+          <span>{t('kcal', 'ккал')}</span>
+        </div>
       </div>
       {levelUps.length > 0 && (
         <div className="callout callout-band">
           <Icon name="up" />
           <span>
             <b>{t('Ready to progress:', 'Можно усложнять:')}</b>{' '}
-            {levelUps.map(({ e }) => localizeExercise(getExercise(e.exerciseId), lang).name).join(', ')}.{' '}
+            {levelUps.map(({ e }) => getAnyExercise(e.exerciseId, lang).name).join(', ')}.{' '}
             {t('You hit the top of the range on every set. Make these harder next time.', 'Вы достигли верха диапазона во всех подходах — в следующий раз увеличьте нагрузку.')}
           </span>
         </div>

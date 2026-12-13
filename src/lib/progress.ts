@@ -74,13 +74,13 @@ export function setsFor(slot: Slot, phase: PhaseId): number {
 /** Exercise actually performed in a slot, honoring swaps and the door-anchor setting. */
 export function resolveExercise(workout: WorkoutId, slot: Slot, settings: Settings): number {
   const chosen = settings.swaps[slotKey(workout, slot)]
-  let id = chosen && slot.swaps?.includes(chosen) ? chosen : slot.exerciseId
+  let id = chosen && slot.swaps?.includes(chosen) ? chosen : typeof slot.exerciseId === 'number' ? slot.exerciseId : 1
   if (!settings.hasDoorAnchor && id === 9) id = 5
   return id
 }
 
-export function anchorNote(exerciseId: number, settings: Settings): string | null {
-  if (settings.hasDoorAnchor) return null
+export function anchorNote(exerciseId: number | string, settings: Settings): string | null {
+  if (settings.hasDoorAnchor || typeof exerciseId !== 'number') return null
   if (exerciseId === 22) return 'No anchor: loop the band around a sturdy post or a heavy table leg.'
   if (exerciseId === 24) return 'No anchor: do it without the band.'
   return null
@@ -96,7 +96,7 @@ export function nextWorkout(sessions: Session[]): WorkoutId {
 
 export function lastLogFor(
   sessions: Session[],
-  exerciseId: number,
+  exerciseId: number | string,
   opts: { skipRecover?: boolean } = {},
 ): { log: ExerciseLog; session: Session } | null {
   for (let i = sessions.length - 1; i >= 0; i--) {
@@ -108,7 +108,7 @@ export function lastLogFor(
   return null
 }
 
-export function historyFor(sessions: Session[], exerciseId: number) {
+export function historyFor(sessions: Session[], exerciseId: number | string) {
   const points: { at: number; totalReps: number; bestReps: number; band: number; sets: number }[] = []
   for (const s of sessions) {
     for (const e of s.exercises) {

@@ -1,40 +1,67 @@
 import { useMemo, useState } from 'react'
-import { EXERCISES, MUSCLE_GROUPS, exerciseImage, getExercise } from '../data/exercises'
+import {
+  allCatalogUnified,
+  allCoreUnified,
+  exerciseThumb,
+  formatSlugL,
+  getAnyExercise,
+  useCatalog,
+} from '../data/catalog'
+import { MUSCLE_GROUPS } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
 import { WORKOUTS } from '../data/program'
-import {
-  bandLabelL,
-  localizeExercise,
-  localizeGroup,
-  pluralExercises,
-  unitLabel,
-  useI18n,
-} from '../lib/i18n'
+import { bandLabelL, localizeGroup, pluralExercises, unitLabel, useI18n } from '../lib/i18n'
 import { estimateCustomMinutes } from '../lib/progress'
 import { useStore } from '../lib/store'
 import { BAND_LEVELS, convertWeight } from '../lib/types'
-import type { BandLevel, CustomPlan, CustomPlanItem, WeightUnit, WorkoutId } from '../lib/types'
+import type { BandLevel, CustomPlan, CustomPlanItem, ExerciseId, WeightUnit, WorkoutId } from '../lib/types'
 import { Icon } from './Icon'
 import { Sheet } from './ui'
 
-function defaultItemFor(exerciseId: number): CustomPlanItem {
-  const ex = getExercise(exerciseId)
-  for (const w of ['A', 'B'] as WorkoutId[]) {
-    const slot = WORKOUTS[w].slots.find((s) => s.exerciseId === exerciseId)
-    if (slot) {
-      return {
-        exerciseId,
-        sets: slot.maxSets,
-        repMin: slot.repMin,
-        repMax: slot.repMax,
-        per: slot.per,
-        rest: slot.rest || 45,
-        loadType: 'band',
-        band: ex.band,
+const WEIGHTED_EQUIPMENT = new Set([
+  'dumbbell',
+  'barbell',
+  'kettlebell',
+  'ez_bar',
+  'cable',
+  'smith_machine',
+  'plates',
+  'trap_bar',
+  'leg_press',
+])
+
+function defaultItemFor(exerciseId: ExerciseId): CustomPlanItem {
+  const ex = getAnyExercise(exerciseId)
+  if (typeof exerciseId === 'number') {
+    for (const w of ['A', 'B'] as WorkoutId[]) {
+      const slot = WORKOUTS[w].slots.find((s) => s.exerciseId === exerciseId)
+      if (slot) {
+        return {
+          exerciseId,
+          sets: slot.maxSets,
+          repMin: slot.repMin,
+          repMax: slot.repMax,
+          per: slot.per,
+          rest: slot.rest || 45,
+          loadType: 'band',
+          band: ex.band,
+        }
       }
     }
   }
-  return { exerciseId, sets: 3, repMin: 12, repMax: 15, per: '', rest: 60, loadType: 'band', band: ex.band }
+  const preferWeight = WEIGHTED_EQUIPMENT.has(ex.equipmentSlug)
+  const preferBodyweight = !ex.isCore && ex.equipmentSlug === 'bodyweight'
+  return {
+    exerciseId,
+    sets: 3,
+    repMin: 10,
+    repMax: 15,
+    per: ex.unilateral ? 'side' : '',
+    rest: 60,
+    loadType: preferBodyweight ? 'bodyweight' : preferWeight ? 'weight' : 'band',
+    ...(preferBodyweight ? {} : { band: ex.band }),
+    ...(preferWeight ? { weight: 10 } : {}),
+  }
 }
 
 function itemsFromWorkout(w: WorkoutId): CustomPlanItem[] {
@@ -46,11 +73,12 @@ function itemsFromWorkout(w: WorkoutId): CustomPlanItem[] {
     per: s.per,
     rest: s.rest,
     loadType: 'band',
-    band: getExercise(s.exerciseId).band,
+    band: getAnyExercise(s.exerciseId).band,
   }))
 }
 
 const REST_OPTIONS = [0, 30, 45, 60, 90]
+const PICKER_PAGE = 40
 
 export function CustomPlanSheet({
   initial,
@@ -65,28 +93,47 @@ export function CustomPlanSheet({
 }) {
   const { settings } = useStore()
   const { lang, t } = useI18n()
+  const { items: catalogItems } = useCatalog()
   const [name, setName] = useState(initial?.name ?? '')
   const [notes, setNotes] = useState(initial?.notes ?? '')
   const [items, setItems] = useState<CustomPlanItem[]>(() => initial?.items.map((x) => ({ ...x })) ?? [])
+  const [equip, setEquip] = useState<string>('all')
   const [group, setGroup] = useState<'All' | MuscleGroup>('All')
   const [query, setQuery] = useState('')
+  const [pickerLimit, setPickerLimit] = useState(PICKER_PAGE)
+
+  const allExercises = useMemo(
+    () => [...allCoreUnified(lang), ...allCatalogUnified(catalogItems, lang)],
+    [catalogItems, lang],
+  )
+
+  const equipmentOptions = useMemo(() => {
+    const map = new Map<string, number>()
+    for (const c of catalogItems) {
+      const slug = c.equipment ?? 'bodyweight'
+      map.set(slug, (map.get(slug) ?? 0) + 1)
+    }
+    return [...map.entries()].sort((a, b) => b[1] - a[1])
+  }, [catalogItems])
 
   const catalog = useMemo(() => {
     const q = query.trim().toLowerCase()
-    return EXERCISES.map((e) => localizeExercise(e, lang)).filter((e) => {
+    const numQ = q.replace('#', '').replace('№', '')
+    return allExercises.filter((e) => {
+      if (equip === 'bands') {
+        if (e.equipmentSlug !== 'resistance_band' && e.equipmentSlug !== 'loop_band') return false
+      } else if (equip === 'stretching') {
+        if (e.category !== 'stretching') return false
+      } else if (equip !== 'all' && e.equipmentSlug !== equip) {
+        return false
+      }
       if (group !== 'All' && e.group !== group) return false
       if (!q) return true
-      const raw = EXERCISES.find((x) => x.id === e.id)
-      return (
-        e.name.toLowerCase().includes(q) ||
-        e.focus.toLowerCase().includes(q) ||
-        (raw && raw.name.toLowerCase().includes(q)) ||
-        String(e.id) === q.replace('#', '').replace('№', '')
-      )
+      return e.searchText.includes(q) || (typeof e.id === 'number' && String(e.id) === numQ)
     })
-  }, [group, query, lang])
+  }, [allExercises, equip, group, query])
 
-  const addExercise = (exerciseId: number) => setItems((list) => [...list, defaultItemFor(exerciseId)])
+  const addExercise = (exerciseId: ExerciseId) => setItems((list) => [...list, defaultItemFor(exerciseId)])
 
   const updateItem = (index: number, patch: Partial<CustomPlanItem>) =>
     setItems((list) =>
@@ -215,18 +262,17 @@ export function CustomPlanSheet({
         ) : (
           <div className="card list">
             {items.map((item, i) => {
-              const raw = getExercise(item.exerciseId)
-              const ex = localizeExercise(raw, lang)
+              const ex = getAnyExercise(item.exerciseId, lang)
               const loadType = item.loadType ?? (item.weight ? 'weight' : 'band')
               const unit = item.weightUnit ?? settings.weightUnit
               return (
                 <div className="list-item plan-item" key={`${item.exerciseId}-${i}`}>
                   <div className="row" style={{ width: '100%' }}>
                     <span className="slot-label">{i + 1}</span>
-                    <img className="thumb" src={exerciseImage(ex.id)} alt="" loading="lazy" />
+                    <img className="thumb" src={exerciseThumb(item.exerciseId)} alt="" loading="lazy" />
                     <div className="grow">
                       <div style={{ fontWeight: 700, lineHeight: 1.25 }}>{ex.name}</div>
-                      <div className="tiny muted">{localizeGroup(raw.group, lang, raw.group, '').title}</div>
+                      <div className="tiny muted">{localizeGroup(ex.group, lang, ex.group, '').title}</div>
                     </div>
                     <div className="row" style={{ gap: 2 }}>
                       <button
@@ -332,22 +378,32 @@ export function CustomPlanSheet({
                     <div className="seg" role="group" aria-label={t('Load type', 'Тип нагрузки')}>
                       <button
                         type="button"
-                        style={{ padding: '5px 12px', fontSize: '0.8rem' }}
+                        style={{ padding: '5px 10px', fontSize: '0.8rem' }}
+                        aria-pressed={loadType === 'bodyweight'}
+                        onClick={() => updateItem(i, { loadType: 'bodyweight', weight: undefined })}
+                      >
+                        {t('Bodyweight', 'Свой вес')}
+                      </button>
+                      <button
+                        type="button"
+                        style={{ padding: '5px 10px', fontSize: '0.8rem' }}
                         aria-pressed={loadType === 'band'}
-                        onClick={() => updateItem(i, { loadType: 'band', weight: undefined })}
+                        onClick={() => updateItem(i, { loadType: 'band', weight: undefined, band: item.band ?? ex.band })}
                       >
                         {t('Band', 'Лента')}
                       </button>
                       <button
                         type="button"
-                        style={{ padding: '5px 12px', fontSize: '0.8rem' }}
+                        style={{ padding: '5px 10px', fontSize: '0.8rem' }}
                         aria-pressed={loadType === 'weight'}
                         onClick={() => updateItem(i, { loadType: 'weight', weight: item.weight ?? 10, weightUnit: unit })}
                       >
                         {t('Weight', 'Вес')}
                       </button>
                     </div>
-                    {loadType === 'band' ? (
+                    {loadType === 'bodyweight' ? (
+                      <span className="tiny muted">{t('No external load', 'Без отягощения')}</span>
+                    ) : loadType === 'band' ? (
                       <select
                         className="input grow"
                         style={{ padding: '6px 10px', fontSize: '0.85rem', borderRadius: 10 }}
@@ -405,36 +461,105 @@ export function CustomPlanSheet({
             type="search"
             id="plan-ex-search"
             className="input"
-            placeholder={t('Search 24 exercises…', 'Поиск по 24 упражнениям…')}
+            placeholder={t(
+              `Search ${allExercises.length} exercises…`,
+              `Поиск по ${allExercises.length} упражнениям…`,
+            )}
             value={query}
-            onChange={(e) => setQuery(e.target.value)}
+            onChange={(e) => {
+              setQuery(e.target.value)
+              setPickerLimit(PICKER_PAGE)
+            }}
           />
         </div>
+        <div className="chips" role="group" aria-label={t('Filter by equipment', 'Фильтр по оборудованию')}>
+          {(
+            [
+              ['all', t('All', 'Все')],
+              ['core', t('Core (24)', 'Базовые (24)')],
+              ['bodyweight', t('Bodyweight', 'Свой вес')],
+              ['bands', t('Bands', 'Ленты')],
+              ['dumbbell', t('Dumbbell', 'Гантели')],
+              ['barbell', t('Barbell', 'Штанга')],
+              ['kettlebell', t('Kettlebell', 'Гиря')],
+              ['stretching', t('Stretching', 'Растяжка')],
+            ] as const
+          ).map(([id, label]) => (
+            <button
+              key={id}
+              type="button"
+              className="chip"
+              aria-pressed={equip === id}
+              onClick={() => {
+                setEquip(id)
+                setPickerLimit(PICKER_PAGE)
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <select
+          className="input"
+          style={{ padding: '7px 10px', fontSize: '0.84rem' }}
+          aria-label={t('All 64 equipment types', 'Все 64 вида оборудования')}
+          value={equip === 'bands' || equip === 'stretching' ? 'all' : equip}
+          onChange={(e) => {
+            setEquip(e.target.value)
+            setPickerLimit(PICKER_PAGE)
+          }}
+        >
+          <option value="all">{t('All equipment (64+)', 'Всё оборудование (64+)')}</option>
+          <option value="core">{t('Core BandFit Guide (24)', 'Базовый гид BandFit (24)')}</option>
+          {equipmentOptions.map(([slug, n]) => (
+            <option key={slug} value={slug}>
+              {formatSlugL(slug, lang)} ({n})
+            </option>
+          ))}
+        </select>
         <div className="chips" role="group" aria-label={t('Filter exercises', 'Фильтр упражнений')}>
-          <button type="button" className="chip" aria-pressed={group === 'All'} onClick={() => setGroup('All')}>
-            {t('All', 'Все')}
+          <button
+            type="button"
+            className="chip"
+            aria-pressed={group === 'All'}
+            onClick={() => {
+              setGroup('All')
+              setPickerLimit(PICKER_PAGE)
+            }}
+          >
+            {t('All muscles', 'Все мышцы')}
           </button>
           {MUSCLE_GROUPS.map((g) => (
-            <button key={g.id} type="button" className="chip" aria-pressed={group === g.id} onClick={() => setGroup(g.id)}>
+            <button
+              key={g.id}
+              type="button"
+              className="chip"
+              aria-pressed={group === g.id}
+              onClick={() => {
+                setGroup(g.id)
+                setPickerLimit(PICKER_PAGE)
+              }}
+            >
               {localizeGroup(g.id, lang, g.title, g.subtitle).title}
             </button>
           ))}
         </div>
-        <div className="card list" style={{ maxHeight: 260, overflowY: 'auto' }}>
-          {catalog.map((ex) => {
+        <div className="card list" style={{ maxHeight: 280, overflowY: 'auto' }}>
+          {catalog.slice(0, pickerLimit).map((ex) => {
             const count = items.filter((x) => x.exerciseId === ex.id).length
             return (
               <button
                 type="button"
                 className="list-item"
-                key={ex.id}
+                key={String(ex.id)}
                 id={`plan-add-${ex.id}`}
                 onClick={() => addExercise(ex.id)}
               >
-                <img className="thumb" src={exerciseImage(ex.id)} alt="" loading="lazy" />
+                <img className="thumb" src={ex.images[0]} alt="" loading="lazy" />
                 <div className="grow">
                   <div style={{ fontWeight: 700 }}>
-                    #{ex.id} {ex.name}
+                    {ex.isCore ? `#${ex.id} ` : ''}
+                    {ex.name}
                   </div>
                   <div className="tiny muted">
                     {localizeGroup(ex.group, lang, ex.group, '').title} · {ex.bandLabel}
@@ -449,6 +574,19 @@ export function CustomPlanSheet({
               </button>
             )
           })}
+          {catalog.length > pickerLimit && (
+            <button
+              type="button"
+              className="list-item"
+              style={{ justifyContent: 'center', fontWeight: 600, color: 'var(--accent)' }}
+              onClick={() => setPickerLimit((n) => n + PICKER_PAGE)}
+            >
+              {t(
+                `Show more (${pickerLimit} of ${catalog.length})`,
+                `Показать ещё (${pickerLimit} из ${catalog.length})`,
+              )}
+            </button>
+          )}
         </div>
       </section>
 

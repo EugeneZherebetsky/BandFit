@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
-import { exerciseImage, getExercise } from '../data/exercises'
+import { exerciseThumb, getAnyExercise, useCatalog } from '../data/catalog'
 import { Icon } from '../components/Icon'
-import { localizeExercise, repsLabelL, useI18n } from '../lib/i18n'
+import { repsLabelL, useI18n } from '../lib/i18n'
 import type { ActiveSession } from '../lib/session'
 import { buzz, sounds } from '../lib/timer'
 import { useStore } from '../lib/store'
@@ -21,6 +21,7 @@ export function RestScreen({
 }) {
   const { settings } = useStore()
   const { lang, t } = useI18n()
+  useCatalog()
   const rest = session.rest!
   const remainingMs = rest.pausedRemaining ?? Math.max(0, rest.endsAt - now)
   const remaining = Math.ceil(remainingMs / 1000)
@@ -48,7 +49,7 @@ export function RestScreen({
   const step = session.queue[session.cursor]
   const nextLog = step ? session.exercises[step.ex] : null
   const nextSlot = step ? session.slots[step.ex] : null
-  const nextEx = nextLog ? localizeExercise(getExercise(nextLog.exerciseId), lang) : null
+  const nextEx = nextLog ? getAnyExercise(nextLog.exerciseId, lang) : null
 
   return (
     <div className="rest" role="timer" aria-live="off">
@@ -92,7 +93,7 @@ export function RestScreen({
 
         {nextEx && nextLog && nextSlot && step && (
           <div className="rest-next">
-            <img src={exerciseImage(nextEx.id)} alt="" />
+            <img src={exerciseThumb(nextEx.id)} alt="" />
             <div className="grow">
               <div className="eyebrow" style={{ color: 'hsl(220 18% 70%)' }}>
                 {t(`Up next · set ${step.set + 1} of ${nextLog.sets.length}`, `Далее · подход ${step.set + 1} из ${nextLog.sets.length}`)}

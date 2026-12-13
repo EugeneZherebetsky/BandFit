@@ -1,9 +1,9 @@
-import type { WorkoutId } from '../lib/types'
+import type { ExerciseId, WorkoutId } from '../lib/types'
 
 export interface Slot {
   /** Position label from the program table: "1", "6a", "6b"… */
   label: string
-  exerciseId: number
+  exerciseId: ExerciseId
   target: string
   /** Max sets as prescribed (Build phase). "2–3" is stored as minSets 2, maxSets 3. */
   minSets: number
