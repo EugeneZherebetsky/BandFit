@@ -1,12 +1,11 @@
 import { useState } from 'react'
-import { exerciseThumb, getAnyExercise, useCatalog } from '../data/catalog'
+import { getAnyExercise, useCatalog } from '../data/catalog'
 import { WEEK_DAYS_RU } from '../data/exercises.ru'
-import { WEEK_PLAN, WORKOUTS } from '../data/program'
+import { WEEK_PLAN } from '../data/program'
 import { AuthSheet } from '../components/AuthSheet'
 import { CustomPlanSheet } from '../components/CustomPlanSheet'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
-import { WorkoutPreview } from '../components/WorkoutPreview'
 import {
   fmtDurationL,
   localizePhase,
@@ -15,11 +14,8 @@ import {
 } from '../lib/i18n'
 import {
   estimateCustomMinutes,
-  estimateMinutes,
-  nextWorkout,
   phaseForPlanWeek,
   progressHints,
-  resolveExercise,
   sessionsInWeek,
   startOfWeek,
   todayISO,
@@ -32,12 +28,11 @@ import { fmtClock, useNow } from '../lib/timer'
 import type { CustomPlan, ExerciseId, SessionKind, WorkoutId } from '../lib/types'
 
 export function HomeView({
-  onStart,
   onStartCustom,
   onResume,
   onToast,
 }: {
-  onStart: (w: WorkoutId) => void
+  onStart?: (w: WorkoutId) => void
   onStartCustom: (plan: CustomPlan) => void
   onResume: () => void
   onToast: (msg: string) => void
@@ -45,21 +40,14 @@ export function HomeView({
   const { user, authLoading, settings, sessions, customPlans, active, savePlan, deletePlan } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
-  const [selected, setSelected] = useState<WorkoutId | null>(null)
-  const [preview, setPreview] = useState<WorkoutId | null>(null)
   const [detail, setDetail] = useState<ExerciseId | null>(null)
   const [editingPlan, setEditingPlan] = useState<CustomPlan | 'new' | null>(null)
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null)
   const [today] = useState(() => new Date())
   const now = useNow(1000, !!active && active.pausedAt === null)
 
-  const suggested = nextWorkout(sessions)
-  const current = selected ?? suggested
   const info = weekInfo(settings.programStart, today)
   const phase = localizePhase(info.phase, lang)
-  const w = WORKOUTS[current]
-  const wName = t(w.name, `Тренировка ${current}`)
-  const est = estimateMinutes(current, info.phase.id)
 
   const wkStart = startOfWeek(today)
   const thisWeek = sessionsInWeek(sessions, wkStart)
@@ -81,8 +69,6 @@ export function HomeView({
     return oddWeek ? 'A' : 'B'
   })
 
-  const previewIds = w.slots.slice(0, 6).map((slot) => resolveExercise(current, slot, settings))
-
   return (
     <div className="page" id="page-home">
       <header className="page-head">
@@ -91,20 +77,7 @@ export function HomeView({
             {user ? `${user.displayName} · ` : ''}
             {t(`Week ${info.week} · ${phase.name} phase`, `Неделя ${info.week} · фаза «${phase.name}»`)}
           </span>
-          <h1>{t('Full-Body Band', 'Тренировка с лентой')}</h1>
-        </div>
-        <div className="seg" role="group" aria-label={t('Choose workout', 'Выбор тренировки')}>
-          {(['A', 'B'] as WorkoutId[]).map((id) => (
-            <button
-              key={id}
-              type="button"
-              id={`select-workout-${id}`}
-              aria-pressed={current === id}
-              onClick={() => setSelected(id)}
-            >
-              {t(`Workout ${id}`, `Тренировка ${id}`)}
-            </button>
-          ))}
+          <h1>{t('BandFit', 'BandFit')}</h1>
         </div>
       </header>
 
@@ -171,36 +144,6 @@ export function HomeView({
           </span>
         </button>
       )}
-
-      <section className="hero">
-        <span className="eyebrow">
-          {current === suggested ? t('Up next', 'Следующая') : t('Selected', 'Выбрана')} · {pluralExercises(w.slots.length, lang)}
-        </span>
-        <h2>{wName}</h2>
-        <div className="hero-meta">
-          <span>
-            <Icon name="clock" /> ~{est} {t('min', 'мин')}
-          </span>
-          <span>
-            <Icon name="band" /> {phase.cue}
-          </span>
-        </div>
-
-        <div className="hero-strip" aria-hidden="true">
-          {previewIds.map((id) => (
-            <img key={String(id)} src={exerciseThumb(id)} alt="" loading="lazy" />
-          ))}
-        </div>
-
-        <div className="hero-actions">
-          <button type="button" className="btn btn-primary btn-lg" onClick={() => onStart(current)} id="start-workout">
-            <Icon name="play" /> {t(`Start ${w.name}`, `Начать тренировку ${current}`)}
-          </button>
-          <button type="button" className="btn btn-ghost btn-lg" onClick={() => setPreview(current)} id="open-preview">
-            {t('Preview & swaps', 'Состав и замены')}
-          </button>
-        </div>
-      </section>
 
       <section className="section">
         <div className="section-head">
@@ -440,18 +383,6 @@ export function HomeView({
         </section>
       )}
 
-      {preview && (
-        <WorkoutPreview
-          workout={preview}
-          onClose={() => setPreview(null)}
-          onStart={() => {
-            const id = preview
-            setPreview(null)
-            onStart(id)
-          }}
-          onOpenExercise={setDetail}
-        />
-      )}
       {editingPlan && (
         <CustomPlanSheet
           initial={editingPlan === 'new' ? null : editingPlan}

@@ -68,19 +68,6 @@ function defaultItemFor(exerciseId: ExerciseId): CustomPlanItem {
   }
 }
 
-function itemsFromWorkout(w: WorkoutId): CustomPlanItem[] {
-  return WORKOUTS[w].slots.map((s) => ({
-    exerciseId: s.exerciseId,
-    sets: s.maxSets,
-    repMin: s.repMin,
-    repMax: s.repMax,
-    per: s.per,
-    rest: s.rest,
-    loadType: 'band',
-    band: getAnyExercise(s.exerciseId).band,
-  }))
-}
-
 const REST_OPTIONS = [0, 30, 45, 60, 90]
 const PICKER_PAGE = 40
 
@@ -214,32 +201,6 @@ export function CustomPlanSheet({
           <span className="tiny muted" style={{ width: '100%' }}>
             {t('Quick start from a preset template:', 'Быстрый старт из готового шаблона:')}
           </span>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            style={{ minHeight: 36, fontSize: '0.84rem', padding: '0 13px' }}
-            id="plan-copy-a"
-            onClick={() => {
-              setItems(itemsFromWorkout('A'))
-              setName(t('Custom Workout A', 'Своя тренировка A'))
-              setNotes('')
-            }}
-          >
-            {t('Workout A', 'Тренировка A')}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            style={{ minHeight: 36, fontSize: '0.84rem', padding: '0 13px' }}
-            id="plan-copy-b"
-            onClick={() => {
-              setItems(itemsFromWorkout('B'))
-              setName(t('Custom Workout B', 'Своя тренировка B'))
-              setNotes('')
-            }}
-          >
-            {t('Workout B', 'Тренировка B')}
-          </button>
           {PLAN_PRESETS.map((preset) => (
             <button
               key={preset.id}
@@ -289,7 +250,7 @@ export function CustomPlanSheet({
         {items.length === 0 ? (
           <div className="callout">
             <Icon name="info" />
-            <span>{t('Pick exercises below to build your day, or start from Workout A / B above.', 'Выберите упражнения ниже или скопируйте тренировку A / B выше.')}</span>
+            <span>{t('Pick exercises below to build your day, or choose a preset template above.', 'Выберите упражнения ниже или загрузите готовый шаблон выше.')}</span>
           </div>
         ) : (
           <div className="card list">
