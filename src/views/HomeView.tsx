@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { exerciseImage, getExercise } from '../data/exercises'
 import { WEEK_PLAN, WORKOUTS } from '../data/program'
+import { AuthSheet } from '../components/AuthSheet'
 import { CustomPlanSheet } from '../components/CustomPlanSheet'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
@@ -34,11 +35,12 @@ export function HomeView({
   onResume: () => void
   onToast: (msg: string) => void
 }) {
-  const { settings, sessions, customPlans, active, savePlan, deletePlan } = useStore()
+  const { user, authLoading, settings, sessions, customPlans, active, savePlan, deletePlan } = useStore()
   const [selected, setSelected] = useState<WorkoutId | null>(null)
   const [preview, setPreview] = useState<WorkoutId | null>(null)
   const [detail, setDetail] = useState<number | null>(null)
   const [editingPlan, setEditingPlan] = useState<CustomPlan | 'new' | null>(null)
+  const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null)
   const [today] = useState(() => new Date())
   const now = useNow(1000, !!active && active.pausedAt === null)
 
@@ -77,7 +79,7 @@ export function HomeView({
       <header className="page-head">
         <div>
           <span className="eyebrow">
-            Week {info.week} · {info.phase.name} phase
+            {user ? `${user.displayName} · ` : ''}Week {info.week} · {info.phase.name} phase
           </span>
           <h1>Full-Body Band</h1>
         </div>
@@ -95,6 +97,38 @@ export function HomeView({
           ))}
         </div>
       </header>
+
+      {!authLoading && !user && (
+        <div className="card card-pad row between wrap" style={{ gap: 12 }} id="guest-banner">
+          <div className="row">
+            <Icon name="user" style={{ color: 'var(--accent)', flex: 'none' }} />
+            <div>
+              <div style={{ fontWeight: 700 }}>Sign in to keep your plans &amp; history private</div>
+              <div className="tiny muted">Each account has its own workout log and custom plans synced to the server.</div>
+            </div>
+          </div>
+          <div className="row" style={{ gap: 8 }}>
+            <button
+              type="button"
+              className="btn btn-primary"
+              style={{ minHeight: 36, padding: '0 14px', fontSize: '0.86rem' }}
+              id="home-sign-in"
+              onClick={() => setAuthModal('login')}
+            >
+              Sign in
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ minHeight: 36, padding: '0 14px', fontSize: '0.86rem' }}
+              id="home-register"
+              onClick={() => setAuthModal('register')}
+            >
+              Create account
+            </button>
+          </div>
+        </div>
+      )}
 
       {active && (
         <button
@@ -378,6 +412,7 @@ export function HomeView({
           }}
         />
       )}
+      {authModal && <AuthSheet initialMode={authModal} onClose={() => setAuthModal(null)} onSuccess={onToast} />}
       {detail !== null && <ExerciseSheet id={detail} onClose={() => setDetail(null)} />}
     </div>
   )

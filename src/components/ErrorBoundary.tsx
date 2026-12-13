@@ -1,6 +1,13 @@
 import { Component } from 'react'
 import type { ErrorInfo, ReactNode } from 'react'
-import { STORAGE_KEYS } from '../lib/store'
+function bandfitKeys(): string[] {
+  const keys: string[] = []
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i)
+    if (k?.startsWith('bandfit.')) keys.push(k)
+  }
+  return keys
+}
 
 interface State {
   error: Error | null
@@ -20,7 +27,7 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
 
   private downloadData = () => {
     const raw: Record<string, string | null> = {}
-    for (const key of Object.values(STORAGE_KEYS)) raw[key] = localStorage.getItem(key)
+    for (const key of bandfitKeys()) raw[key] = localStorage.getItem(key)
     const url = URL.createObjectURL(new Blob([JSON.stringify(raw, null, 2)], { type: 'application/json' }))
     const a = document.createElement('a')
     a.href = url
@@ -30,13 +37,15 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, State> {
   }
 
   private discardWorkout = () => {
-    localStorage.removeItem(STORAGE_KEYS.active)
+    for (const key of bandfitKeys()) {
+      if (key.endsWith('.active.v1')) localStorage.removeItem(key)
+    }
     location.reload()
   }
 
   private resetAll = () => {
     if (!window.confirm('Erase all saved workouts and settings on this device?')) return
-    for (const key of Object.values(STORAGE_KEYS)) localStorage.removeItem(key)
+    for (const key of bandfitKeys()) localStorage.removeItem(key)
     location.reload()
   }
 

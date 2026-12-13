@@ -25,7 +25,7 @@ const NAV: { id: Tab; label: string; icon: IconName }[] = [
 ]
 
 function AppShell() {
-  const { settings, sessions, active, setActive } = useStore()
+  const { authLoading, settings, sessions, active, setActive } = useStore()
   const [tab, setTab] = useState<Tab>('home')
   const [sessionOpen, setSessionOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
@@ -89,21 +89,29 @@ function AppShell() {
       </nav>
 
       <main className="main">
-        {tab === 'home' && (
-          <HomeView
-            onStart={startWorkout}
-            onStartCustom={startCustomPlan}
-            onResume={() => setSessionOpen(true)}
-            onToast={showToast}
-          />
+        {authLoading ? (
+          <div className="page" style={{ paddingTop: 40, textAlign: 'center' }} id="auth-loading">
+            <p className="muted">Loading your account…</p>
+          </div>
+        ) : (
+          <>
+            {tab === 'home' && (
+              <HomeView
+                onStart={startWorkout}
+                onStartCustom={startCustomPlan}
+                onResume={() => setSessionOpen(true)}
+                onToast={showToast}
+              />
+            )}
+            {tab === 'library' && <LibraryView />}
+            {tab === 'history' && <HistoryView />}
+            {tab === 'guide' && <GuideView />}
+            {tab === 'settings' && <SettingsView onToast={showToast} />}
+          </>
         )}
-        {tab === 'library' && <LibraryView />}
-        {tab === 'history' && <HistoryView />}
-        {tab === 'guide' && <GuideView />}
-        {tab === 'settings' && <SettingsView onToast={showToast} />}
       </main>
 
-      {active && sessionOpen && <SessionView onMinimize={() => setSessionOpen(false)} />}
+      {!authLoading && active && sessionOpen && <SessionView onMinimize={() => setSessionOpen(false)} />}
 
       {toast && (
         <div className="toast" role="status" aria-live="polite">
