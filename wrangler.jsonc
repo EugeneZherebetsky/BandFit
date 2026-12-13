@@ -8,5 +8,7 @@
     "directory": "./dist",
     "not_found_handling": "single-page-application"
   },
-  "routes": [{ "pattern": "fit.ezherebetskii.com", "custom_domain": true }]
+  "routes": [{ "pattern": "fit.ezherebetskii.com", "custom_domain": true }],
+  // Required by `wrangler preview`, which Cloudflare runs for pull-request preview builds.
+  "previews": {}
 }
