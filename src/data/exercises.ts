@@ -401,6 +401,19 @@ export function getExercise(id: number): Exercise {
   return ex
 }
 
+const FLAT_PAIR_CORE_IDS = new Set([1, 2, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15])
+
+export function exerciseImages(id: number): string[] {
+  const num = String(id).padStart(2, '0')
+  if (FLAT_PAIR_CORE_IDS.has(id)) {
+    return [
+      `${import.meta.env.BASE_URL}exercises/${num}-start.webp`,
+      `${import.meta.env.BASE_URL}exercises/${num}-peak.webp`,
+    ]
+  }
+  return [`${import.meta.env.BASE_URL}exercises/${num}.webp`]
+}
+
 export function exerciseImage(id: number): string {
-  return `${import.meta.env.BASE_URL}exercises/${String(id).padStart(2, '0')}.webp`
+  return exerciseImages(id)[0]
 }

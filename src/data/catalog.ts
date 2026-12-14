@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { REPDB_SLUGS_RU } from './catalog.ru'
-import { EXERCISES, exerciseImage, getExercise } from './exercises'
+import { EXERCISES, exerciseImage, exerciseImages, getExercise } from './exercises'
 import type { Exercise, MuscleGroup } from './exercises'
 import { localizeExercise } from '../lib/i18n'
 import type { ExerciseId, ExerciseLog, Language } from '../lib/types'
@@ -309,7 +309,7 @@ function coreToUnified(ex: Exercise, lang: Language): UnifiedExercise {
     needsAnchor: loc.needsAnchor,
     isNew: loc.isNew,
     met: 4.5,
-    images: [exerciseImage(loc.id)],
+    images: exerciseImages(loc.id),
   }
 }
 
