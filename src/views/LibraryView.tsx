@@ -1,5 +1,13 @@
 import { useMemo, useState } from 'react'
-import { CORE_COUNT, allCatalogUnified, allCoreUnified, formatSlugL, useCatalog } from '../data/catalog'
+import {
+  CORE_COUNT,
+  allCatalogUnified,
+  allCoreUnified,
+  buildEquipmentGroups,
+  formatSlugL,
+  matchesEquipmentFilter,
+  useCatalog,
+} from '../data/catalog'
 import type { UnifiedExercise } from '../data/catalog'
 import { MUSCLE_GROUPS } from '../data/exercises'
 import type { MuscleGroup } from '../data/exercises'
@@ -28,14 +36,7 @@ export function LibraryView() {
     [catalogItems, lang],
   )
 
-  const equipmentOptions = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const c of catalogItems) {
-      const slug = c.equipment ?? 'bodyweight'
-      map.set(slug, (map.get(slug) ?? 0) + 1)
-    }
-    return [...map.entries()].sort((a, b) => b[1] - a[1])
-  }, [catalogItems])
+  const equipmentGroups = useMemo(() => buildEquipmentGroups(catalogItems), [catalogItems])
 
   const counts = useMemo(() => {
     let bodyweight = 0
@@ -68,11 +69,7 @@ export function LibraryView() {
     const q = query.trim().toLowerCase()
     const numQ = q.replace('#', '').replace('№', '')
     return allExercises.filter((e) => {
-      if (equip === 'bands') {
-        if (e.equipmentSlug !== 'resistance_band' && e.equipmentSlug !== 'loop_band') return false
-      } else if (equip !== 'all' && e.equipmentSlug !== equip) {
-        return false
-      }
+      if (!matchesEquipmentFilter(e, equip, equipmentGroups.majorSlugs)) return false
       if (category !== 'all' && e.category !== category) return false
       if (difficulty !== 'all' && e.difficulty !== difficulty) return false
       if (filter === 'NoAnchor' && e.needsAnchor) return false
@@ -80,7 +77,7 @@ export function LibraryView() {
       if (!q) return true
       return e.searchText.includes(q) || (typeof e.id === 'number' && String(e.id) === numQ)
     })
-  }, [allExercises, equip, category, difficulty, filter, query])
+  }, [allExercises, equip, equipmentGroups.majorSlugs, category, difficulty, filter, query])
 
   const visible = useMemo(() => filtered.slice(0, limit), [filtered, limit])
 
@@ -153,6 +150,11 @@ export function LibraryView() {
         <button type="button" className="chip" id="equip-kettlebell" aria-pressed={equip === 'kettlebell'} onClick={() => selectEquip('kettlebell')}>
           {t(`Kettlebell (${counts.kettlebell})`, `Гиря (${counts.kettlebell})`)}
         </button>
+        {equipmentGroups.otherCount > 0 && (
+          <button type="button" className="chip" id="equip-other" aria-pressed={equip === 'other'} onClick={() => selectEquip('other')}>
+            {t(`Others (${equipmentGroups.otherCount})`, `Другое (${equipmentGroups.otherCount})`)}
+          </button>
+        )}
       </div>
 
       <div className="row wrap" style={{ gap: 8 }}>
@@ -160,17 +162,20 @@ export function LibraryView() {
           className="input"
           id="library-equipment-select"
           style={{ width: 'auto', minWidth: 165, padding: '7px 10px', fontSize: '0.84rem' }}
-          aria-label={t('All 64 equipment types', 'Все 64 вида оборудования')}
+          aria-label={t('Filter by equipment', 'Фильтр по оборудованию')}
           value={equip === 'bands' ? 'all' : equip}
           onChange={(e) => selectEquip(e.target.value)}
         >
-          <option value="all">{t('All equipment (64+)', 'Всё оборудование (64+)')}</option>
+          <option value="all">{t('All equipment', 'Всё оборудование')}</option>
           <option value="core">{t(`Core Band Guide (${CORE_COUNT})`, `Базовые с лентой (${CORE_COUNT})`)}</option>
-          {equipmentOptions.map(([slug, n]) => (
+          {equipmentGroups.options.map(([slug, n]) => (
             <option key={slug} value={slug}>
               {formatSlugL(slug, lang)} ({n})
             </option>
           ))}
+          {equipmentGroups.otherCount > 0 && (
+            <option value="other">{t(`Others (${equipmentGroups.otherCount})`, `Другое (${equipmentGroups.otherCount})`)}</option>
+          )}
         </select>
 
         <select

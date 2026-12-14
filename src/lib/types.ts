@@ -106,6 +106,18 @@ export interface Session {
 export type Language = 'en' | 'ru'
 export type Theme = 'light' | 'dark' | 'system'
 
+export interface ScheduledWorkout {
+  /** Local ISO calendar date (yyyy-mm-dd). */
+  date: string
+  kind: SessionKind
+  /** Custom plan id when kind === 'Custom'. */
+  planId?: string
+  /** Display name fallback when kind === 'Custom'. */
+  planName?: string
+  /** Optional note (e.g. time of day or focus). */
+  note?: string
+}
+
 export interface Settings {
   /** ISO date (yyyy-mm-dd) of week 1, day 1. */
   programStart: string | null
@@ -123,6 +135,8 @@ export interface Settings {
   theme: Theme
   /** slotKey (e.g. "A-2") → exercise id chosen from the swap-ins. */
   swaps: Record<string, ExerciseId>
+  /** Planned workouts keyed by local calendar date (yyyy-mm-dd). */
+  schedule: Record<string, ScheduledWorkout>
   showSafetyCheck: boolean
 }
 
@@ -137,6 +151,7 @@ export const DEFAULT_SETTINGS: Settings = {
   lang: 'en',
   theme: 'system',
   swaps: {},
+  schedule: {},
   showSafetyCheck: true,
 }
 
