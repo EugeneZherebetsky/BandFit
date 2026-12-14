@@ -30,12 +30,30 @@ function resolveTheme(pref: 'light' | 'dark' | 'system'): 'light' | 'dark' {
   return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
 }
 
+function initialAuthToast(lang: 'en' | 'ru'): string | null {
+  const params = new URLSearchParams(window.location.search)
+  const authError = params.get('auth_error')
+  const authStatus = params.get('auth')
+  if (!authError && !authStatus) return null
+  const messages: Record<string, [string, string]> = {
+    google_created: ['Welcome! Signed in with Google', 'Добро пожаловать! Вход через Google выполнен'],
+    google_linked: ['Google account linked', 'Аккаунт Google привязан'],
+    google_cancelled: ['Google sign-in cancelled', 'Вход через Google отменён'],
+    google_already_linked: ['That Google account is already linked to another user.', 'Этот аккаунт Google уже привязан к другому пользователю.'],
+    google_state_invalid: ['Sign-in session expired. Please try again.', 'Сессия входа истекла. Попробуйте ещё раз.'],
+    google_not_configured: ['Google sign-in is not configured on this server.', 'Вход через Google не настроен на сервере.'],
+  }
+  const pair = messages[authError ?? authStatus ?? '']
+  if (pair) return lang === 'ru' ? pair[1] : pair[0]
+  return lang === 'ru' ? 'Не удалось войти через Google. Попробуйте ещё раз.' : 'Google sign-in failed. Please try again.'
+}
+
 function AppShell() {
   const { authLoading, settings, sessions, active, setActive, updateSettings } = useStore()
   const { lang, t } = useI18n()
   const [tab, setTab] = useState<Tab>('home')
   const [sessionOpen, setSessionOpen] = useState(false)
-  const [toast, setToast] = useState<string | null>(null)
+  const [toast, setToast] = useState<string | null>(() => initialAuthToast(lang))
   const [effectiveTheme, setEffectiveTheme] = useState<'light' | 'dark'>(() => resolveTheme(settings.theme))
 
   // Sync theme attribute, meta theme-color, and html lang attribute
@@ -68,6 +86,15 @@ function AppShell() {
     const id = window.setTimeout(() => setToast(null), 2600)
     return () => window.clearTimeout(id)
   }, [toast])
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (!params.has('auth_error') && !params.has('auth')) return
+    params.delete('auth_error')
+    params.delete('auth')
+    const clean = params.toString()
+    window.history.replaceState({}, '', `${window.location.pathname}${clean ? `?${clean}` : ''}${window.location.hash}`)
+  }, [])
 
   const toggleLanguage = () => updateSettings({ lang: lang === 'en' ? 'ru' : 'en' })
   const toggleTheme = () => updateSettings({ theme: effectiveTheme === 'dark' ? 'light' : 'dark' })

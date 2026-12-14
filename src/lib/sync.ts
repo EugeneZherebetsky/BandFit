@@ -3,6 +3,7 @@ import type { AuthUser, CustomPlan, Session, Settings } from './types'
 export interface HealthResponse {
   ok: boolean
   dbConfigured: boolean
+  googleEnabled?: boolean
 }
 
 export interface SyncDeletions {
@@ -49,7 +50,7 @@ async function req<T>(path: string, init: RequestInit = {}): Promise<T> {
 export const syncApi = {
   health: () => req<HealthResponse>('/api/health', { method: 'GET' }),
 
-  me: () => req<{ user: AuthUser | null }>('/api/auth/me', { method: 'GET' }),
+  me: () => req<{ user: AuthUser | null; googleEnabled?: boolean }>('/api/auth/me', { method: 'GET' }),
 
   register: (username: string, password: string, displayName?: string) =>
     req<{ user: AuthUser }>('/api/auth/register', {

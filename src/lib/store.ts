@@ -5,6 +5,7 @@ import type { AuthUser, CustomPlan, Session, Settings, SyncStatus } from './type
 export interface Store {
   user: AuthUser | null
   authLoading: boolean
+  googleAuthEnabled: boolean
   settings: Settings
   sessions: Session[]
   customPlans: CustomPlan[]

@@ -43,6 +43,7 @@ function loadNamespace(userId: string | null) {
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
+  const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false)
 
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const [sessions, setSessions] = useState<Session[]>([])
@@ -216,6 +217,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return syncWithLocal(stateRef.current)
   }, [syncWithLocal])
 
+  const [isNewGoogleSignup] = useState(() => new URLSearchParams(window.location.search).get('auth') === 'google_created')
+
   // Check current auth session on startup and load only that user's namespace (or guest if signed out).
   useEffect(() => {
     let cancelled = false
@@ -228,14 +231,29 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     ;(async () => {
       try {
-        const { user: me } = await syncApi.me()
+        const { user: me, googleEnabled } = await syncApi.me()
         if (cancelled) return
+        setGoogleAuthEnabled(Boolean(googleEnabled))
         if (me) {
-          const ns = loadNamespace(me.id)
+          const existingNs = loadNamespace(me.id)
+          const hasExistingData = existingNs.sessions.length > 0 || existingNs.customPlans.length > 0
+          const seed =
+            isNewGoogleSignup && !hasExistingData
+              ? (() => {
+                  const guest = loadNamespace(null)
+                  return {
+                    settings: guest.settings,
+                    sessions: guest.sessions,
+                    customPlans: guest.customPlans,
+                    deletions: EMPTY_DELETIONS,
+                    active: guest.active,
+                  }
+                })()
+              : existingNs
           setUser(me)
-          applyNamespace(ns)
+          applyNamespace(seed)
           setAuthLoading(false)
-          await syncWithLocal(ns)
+          await syncWithLocal(seed)
           return
         }
         applyNamespace(loadNamespace(null))
@@ -249,7 +267,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [syncWithLocal])
+  }, [syncWithLocal, isNewGoogleSignup])
 
   const login = useCallback(
     async (username: string, password: string): Promise<{ ok: boolean; message: string }> => {
@@ -430,6 +448,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       authLoading,
+      googleAuthEnabled,
       settings,
       sessions,
       customPlans,
@@ -453,6 +472,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [
       user,
       authLoading,
+      googleAuthEnabled,
       settings,
       sessions,
       customPlans,

@@ -2,6 +2,8 @@ export interface Env {
   ASSETS: Fetcher
   DB?: D1Database
   SYNC_SECRET?: string
+  GOOGLE_CLIENT_ID?: string
+  GOOGLE_CLIENT_SECRET?: string
 }
 
 interface UserRow {
@@ -10,6 +12,8 @@ interface UserRow {
   display_name: string
   password_hash: string
   password_salt: string
+  google_sub: string | null
+  email: string | null
   created_at: number
 }
 
@@ -17,6 +21,8 @@ interface PublicUser {
   id: string
   username: string
   displayName: string
+  email?: string
+  hasGoogle?: boolean
 }
 
 interface SessionRow {
@@ -60,6 +66,7 @@ interface DeletionRow {
 }
 
 const COOKIE_NAME = 'bandfit_session'
+const OAUTH_COOKIE_NAME = 'bandfit_oauth_state'
 const SESSION_TTL_SEC = 60 * 60 * 24 * 90 // 90 days
 const PBKDF2_ITERATIONS = 100_000
 
@@ -75,6 +82,8 @@ async function ensureSchema(db: D1Database): Promise<void> {
         display_name TEXT NOT NULL,
         password_hash TEXT NOT NULL,
         password_salt TEXT NOT NULL,
+        google_sub TEXT,
+        email TEXT,
         created_at INTEGER NOT NULL
       )`,
     ),
@@ -97,10 +106,12 @@ async function ensureSchema(db: D1Database): Promise<void> {
       )`,
     ),
   ])
-  // Add user_id columns if migrating an existing single-user D1 database in place.
+  // Add columns if migrating an existing D1 database in place.
   for (const sql of [
     "ALTER TABLE sessions ADD COLUMN user_id TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE custom_plans ADD COLUMN user_id TEXT NOT NULL DEFAULT ''",
+    'ALTER TABLE users ADD COLUMN google_sub TEXT',
+    'ALTER TABLE users ADD COLUMN email TEXT',
   ]) {
     try {
       await db.prepare(sql).run()
@@ -111,6 +122,7 @@ async function ensureSchema(db: D1Database): Promise<void> {
   await db.batch([
     db.prepare('CREATE INDEX IF NOT EXISTS idx_sessions_user_started ON sessions(user_id, started_at DESC)'),
     db.prepare('CREATE INDEX IF NOT EXISTS idx_custom_plans_user_updated ON custom_plans(user_id, updated_at DESC)'),
+    db.prepare('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL'),
   ])
   schemaReady = true
 }
@@ -206,6 +218,52 @@ async function createAuthSession(db: D1Database, userId: string, now: number): P
   return token
 }
 
+function toBase64Url(buf: ArrayBuffer | Uint8Array): string {
+  const bytes = buf instanceof Uint8Array ? buf : new Uint8Array(buf)
+  let bin = ''
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i])
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
+async function pkceChallenge(verifier: string): Promise<string> {
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))
+  return toBase64Url(digest)
+}
+
+function oauthStateCookie(request: Request, value: string, maxAgeSec: number): string {
+  const isHttps = new URL(request.url).protocol === 'https:'
+  const parts = [
+    `${OAUTH_COOKIE_NAME}=${encodeURIComponent(value)}`,
+    'HttpOnly',
+    'Path=/api/auth/google/callback',
+    'SameSite=Lax',
+    `Max-Age=${maxAgeSec}`,
+  ]
+  if (isHttps) parts.push('Secure')
+  return parts.join('; ')
+}
+
+function redirectWithCookies(location: string, cookies: string[]): Response {
+  const headers = new Headers({
+    location,
+    'cache-control': 'no-store',
+  })
+  for (const c of cookies) headers.append('set-cookie', c)
+  return new Response(null, { status: 302, headers })
+}
+
+async function uniqueUsernameForGoogle(db: D1Database, email?: string, name?: string): Promise<string> {
+  const raw = (email ? email.split('@')[0] : name ?? 'user').toLowerCase().replace(/[^a-z0-9_-]+/g, '')
+  let base = raw.replace(/^[^a-z0-9]+/, '').slice(0, 18)
+  if (base.length < 3) base = `user_${randomHex(3)}`
+  for (let i = 0; i < 8; i++) {
+    const candidate = i === 0 ? base : `${base.slice(0, 18)}_${randomHex(2)}`
+    const exists = await db.prepare('SELECT id FROM users WHERE username = ?1').bind(candidate).first()
+    if (!exists) return candidate
+  }
+  return `user_${randomHex(6)}`
+}
+
 async function getAuthenticatedUser(request: Request, db: D1Database): Promise<PublicUser | null> {
   const token = readCookie(request, COOKIE_NAME)
   if (!token) return null
@@ -213,15 +271,21 @@ async function getAuthenticatedUser(request: Request, db: D1Database): Promise<P
   const now = Date.now()
   const row = await db
     .prepare(
-      `SELECT u.id, u.username, u.display_name
+      `SELECT u.id, u.username, u.display_name, u.email, u.google_sub
        FROM auth_sessions s
        JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = ?1 AND s.expires_at > ?2`,
     )
     .bind(tokenHash, now)
-    .first<{ id: string; username: string; display_name: string }>()
+    .first<{ id: string; username: string; display_name: string; email: string | null; google_sub: string | null }>()
   if (!row) return null
-  return { id: row.id, username: row.username, displayName: row.display_name }
+  return {
+    id: row.id,
+    username: row.username,
+    displayName: row.display_name,
+    ...(row.email ? { email: row.email } : {}),
+    hasGoogle: Boolean(row.google_sub),
+  }
 }
 
 function normalizeUsername(raw: unknown): string | null {
@@ -372,8 +436,10 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   const path = url.pathname
   const method = request.method
 
+  const googleEnabled = Boolean(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET)
+
   if (path === '/api/health' && method === 'GET') {
-    return json({ ok: true, dbConfigured: Boolean(env.DB) })
+    return json({ ok: true, dbConfigured: Boolean(env.DB), googleEnabled })
   }
 
   if (!env.DB) {
@@ -387,7 +453,137 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   // ---------------- Auth endpoints ----------------
   if (path === '/api/auth/me' && method === 'GET') {
     const user = await getAuthenticatedUser(request, db)
-    return json({ user })
+    return json({ user, googleEnabled })
+  }
+
+  if (path === '/api/auth/google' && method === 'GET') {
+    if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+      return json({ error: 'Google sign-in is not configured on this server.' }, 503)
+    }
+    const state = randomHex(24)
+    const verifierBytes = new Uint8Array(32)
+    crypto.getRandomValues(verifierBytes)
+    const codeVerifier = toBase64Url(verifierBytes)
+    const codeChallenge = await pkceChallenge(codeVerifier)
+    const redirectUri = `${url.origin}/api/auth/google/callback`
+
+    const authUrl = new URL('https://accounts.google.com/o/oauth2/v2/auth')
+    authUrl.searchParams.set('client_id', env.GOOGLE_CLIENT_ID)
+    authUrl.searchParams.set('redirect_uri', redirectUri)
+    authUrl.searchParams.set('response_type', 'code')
+    authUrl.searchParams.set('scope', 'openid email profile')
+    authUrl.searchParams.set('state', state)
+    authUrl.searchParams.set('code_challenge', codeChallenge)
+    authUrl.searchParams.set('code_challenge_method', 'S256')
+    authUrl.searchParams.set('prompt', 'select_account')
+
+    return redirectWithCookies(authUrl.toString(), [
+      oauthStateCookie(request, `${state}.${codeVerifier}`, 600),
+    ])
+  }
+
+  if (path === '/api/auth/google/callback' && method === 'GET') {
+    const clearOAuth = oauthStateCookie(request, '', 0)
+    if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
+      return redirectWithCookies('/?auth_error=google_not_configured', [clearOAuth])
+    }
+    const errParam = url.searchParams.get('error')
+    if (errParam) {
+      return redirectWithCookies(`/?auth_error=${encodeURIComponent(errParam === 'access_denied' ? 'google_cancelled' : 'google_failed')}`, [clearOAuth])
+    }
+    const code = url.searchParams.get('code') ?? ''
+    const state = url.searchParams.get('state') ?? ''
+    const rawCookie = readCookie(request, OAUTH_COOKIE_NAME) ?? ''
+    const dotIdx = rawCookie.indexOf('.')
+    const savedState = dotIdx > 0 ? rawCookie.slice(0, dotIdx) : ''
+    const codeVerifier = dotIdx > 0 ? rawCookie.slice(dotIdx + 1) : ''
+
+    if (!code || !state || !savedState || !codeVerifier || !safeEqual(state, savedState)) {
+      return redirectWithCookies('/?auth_error=google_state_invalid', [clearOAuth])
+    }
+
+    const redirectUri = `${url.origin}/api/auth/google/callback`
+    const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({
+        code,
+        client_id: env.GOOGLE_CLIENT_ID,
+        client_secret: env.GOOGLE_CLIENT_SECRET,
+        redirect_uri: redirectUri,
+        grant_type: 'authorization_code',
+        code_verifier: codeVerifier,
+      }),
+    })
+    if (!tokenRes.ok) {
+      return redirectWithCookies('/?auth_error=google_token_failed', [clearOAuth])
+    }
+    const tokenBody = (await tokenRes.json().catch(() => null)) as { access_token?: string } | null
+    if (!tokenBody?.access_token) {
+      return redirectWithCookies('/?auth_error=google_token_failed', [clearOAuth])
+    }
+
+    const profileRes = await fetch('https://openidconnect.googleapis.com/v1/userinfo', {
+      headers: { authorization: `Bearer ${tokenBody.access_token}` },
+    })
+    if (!profileRes.ok) {
+      return redirectWithCookies('/?auth_error=google_profile_failed', [clearOAuth])
+    }
+    const profile = (await profileRes.json().catch(() => null)) as {
+      sub?: string
+      email?: string
+      email_verified?: boolean
+      name?: string
+    } | null
+    if (!profile?.sub) {
+      return redirectWithCookies('/?auth_error=google_profile_failed', [clearOAuth])
+    }
+
+    const googleSub = profile.sub
+    const verifiedEmail = profile.email && profile.email_verified !== false ? profile.email.trim().toLowerCase() : null
+    const googleName = typeof profile.name === 'string' && profile.name.trim() ? profile.name.trim().slice(0, 40) : null
+
+    const existingGoogleUser = await db
+      .prepare('SELECT * FROM users WHERE google_sub = ?1')
+      .bind(googleSub)
+      .first<UserRow>()
+
+    const currentUser = await getAuthenticatedUser(request, db)
+
+    if (existingGoogleUser) {
+      if (currentUser && currentUser.id !== existingGoogleUser.id && !currentUser.hasGoogle) {
+        return redirectWithCookies('/?auth_error=google_already_linked', [clearOAuth])
+      }
+      if (verifiedEmail && existingGoogleUser.email !== verifiedEmail) {
+        await db.prepare('UPDATE users SET email = ?1 WHERE id = ?2').bind(verifiedEmail, existingGoogleUser.id).run()
+      }
+      const token = await createAuthSession(db, existingGoogleUser.id, now)
+      return redirectWithCookies('/', [clearOAuth, sessionCookie(request, token, SESSION_TTL_SEC)])
+    }
+
+    // Link Google sign-in onto the currently authenticated password account
+    if (currentUser) {
+      await db
+        .prepare('UPDATE users SET google_sub = ?1, email = COALESCE(email, ?2) WHERE id = ?3')
+        .bind(googleSub, verifiedEmail, currentUser.id)
+        .run()
+      return redirectWithCookies('/?auth=google_linked', [clearOAuth])
+    }
+
+    // Create a new user for this Google account
+    const userId = crypto.randomUUID()
+    const username = await uniqueUsernameForGoogle(db, verifiedEmail ?? undefined, googleName ?? undefined)
+    const displayName = googleName ?? (verifiedEmail ? verifiedEmail.split('@')[0].slice(0, 40) : username)
+
+    await db
+      .prepare(
+        'INSERT INTO users (id, username, display_name, password_hash, password_salt, google_sub, email, created_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)',
+      )
+      .bind(userId, username, displayName, '', '', googleSub, verifiedEmail, now)
+      .run()
+
+    const token = await createAuthSession(db, userId, now)
+    return redirectWithCookies('/?auth=google_created', [clearOAuth, sessionCookie(request, token, SESSION_TTL_SEC)])
   }
 
   if (path === '/api/auth/register' && method === 'POST') {
@@ -420,7 +616,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
 
     const token = await createAuthSession(db, userId, now)
     return json(
-      { user: { id: userId, username, displayName } },
+      { user: { id: userId, username, displayName, hasGoogle: false } },
       201,
       { 'set-cookie': sessionCookie(request, token, SESSION_TTL_SEC) },
     )
@@ -435,7 +631,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     }
 
     const row = await db.prepare('SELECT * FROM users WHERE username = ?1').bind(username).first<UserRow>()
-    if (!row) {
+    if (!row || !row.password_hash || !row.password_salt) {
       return json({ error: 'Invalid username or password.' }, 401)
     }
 
@@ -446,7 +642,15 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
 
     const token = await createAuthSession(db, row.id, now)
     return json(
-      { user: { id: row.id, username: row.username, displayName: row.display_name } },
+      {
+        user: {
+          id: row.id,
+          username: row.username,
+          displayName: row.display_name,
+          ...(row.email ? { email: row.email } : {}),
+          hasGoogle: Boolean(row.google_sub),
+        },
+      },
       200,
       { 'set-cookie': sessionCookie(request, token, SESSION_TTL_SEC) },
     )

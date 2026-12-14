@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
 import { AuthSheet } from '../components/AuthSheet'
+import { GoogleButton } from '../components/GoogleButton'
 import { Icon } from '../components/Icon'
 import { Switch } from '../components/ui'
 import { localizePhase, unitLabel, useI18n } from '../lib/i18n'
@@ -22,6 +23,7 @@ const SYNC_LABELS: Record<SyncStatus, { en: string; ru: string; cls: string }> =
 export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
   const {
     user,
+    googleAuthEnabled,
     settings,
     sessions,
     customPlans,
@@ -199,15 +201,26 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                     {user.displayName.slice(0, 1).toUpperCase()}
                   </span>
                   <div>
-                    <div style={{ fontWeight: 750 }} id="account-display-name">
-                      {user.displayName}
+                    <div className="row wrap" style={{ gap: 6 }}>
+                      <span style={{ fontWeight: 750 }} id="account-display-name">
+                        {user.displayName}
+                      </span>
+                      {user.hasGoogle && <span className="tag tag-info">Google</span>}
                     </div>
                     <div className="small muted" id="account-username">
                       @{user.username}
+                      {user.email ? ` · ${user.email}` : ''}
                     </div>
                   </div>
                 </div>
-                <div className="row" style={{ gap: 8 }}>
+                <div className="row wrap" style={{ gap: 8 }}>
+                  {googleAuthEnabled && !user.hasGoogle && (
+                    <GoogleButton
+                      id="settings-link-google"
+                      compact
+                      label={t('Link Google', 'Привязать Google')}
+                    />
+                  )}
                   <button
                     type="button"
                     className="btn btn-ghost"
@@ -286,6 +299,12 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
                 )}
               </p>
               <div className="row wrap">
+                {googleAuthEnabled && (
+                  <GoogleButton
+                    id="settings-google-sign-in"
+                    label={t('Continue with Google', 'Войти через Google')}
+                  />
+                )}
                 <button
                   type="button"
                   className="btn btn-primary"
