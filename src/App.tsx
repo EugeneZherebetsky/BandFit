@@ -36,6 +36,7 @@ function initialAuthToast(lang: 'en' | 'ru'): string | null {
   const authStatus = params.get('auth')
   if (!authError && !authStatus) return null
   const messages: Record<string, [string, string]> = {
+    google_created: ['Welcome! Signed in with Google', 'Добро пожаловать! Вход через Google выполнен'],
     google_linked: ['Google account linked', 'Аккаунт Google привязан'],
     google_cancelled: ['Google sign-in cancelled', 'Вход через Google отменён'],
     google_already_linked: ['That Google account is already linked to another user.', 'Этот аккаунт Google уже привязан к другому пользователю.'],

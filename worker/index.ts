@@ -583,7 +583,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
       .run()
 
     const token = await createAuthSession(db, userId, now)
-    return redirectWithCookies('/', [clearOAuth, sessionCookie(request, token, SESSION_TTL_SEC)])
+    return redirectWithCookies('/?auth=google_created', [clearOAuth, sessionCookie(request, token, SESSION_TTL_SEC)])
   }
 
   if (path === '/api/auth/register' && method === 'POST') {
