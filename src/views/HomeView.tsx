@@ -1,13 +1,11 @@
 import { useState } from 'react'
 import { getAnyExercise, useCatalog } from '../data/catalog'
-import { WORKOUTS } from '../data/program'
 import { AuthSheet } from '../components/AuthSheet'
 import { CustomPlanSheet } from '../components/CustomPlanSheet'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { GoogleButton } from '../components/GoogleButton'
 import { Icon } from '../components/Icon'
 import { ScheduleSheet } from '../components/ScheduleSheet'
-import { WorkoutPreview } from '../components/WorkoutPreview'
 import { addDaysISO, dateToISO, formatScheduleDate, scheduledLabel } from '../lib/schedule'
 import {
   fmtDurationL,
@@ -17,8 +15,6 @@ import {
 } from '../lib/i18n'
 import {
   estimateCustomMinutes,
-  estimateMinutes,
-  nextWorkout,
   phaseForPlanWeek,
   progressHints,
   todayISO,
@@ -45,7 +41,6 @@ export function HomeView({
     useStore()
   const { lang, t } = useI18n()
   useCatalog()
-  const [preview, setPreview] = useState<WorkoutId | null>(null)
   const [detail, setDetail] = useState<ExerciseId | null>(null)
   const [editingPlan, setEditingPlan] = useState<CustomPlan | 'new' | null>(null)
   const [schedulingDate, setSchedulingDate] = useState<string | null>(null)
@@ -53,7 +48,6 @@ export function HomeView({
   const [today] = useState(() => new Date())
   const now = useNow(1000, !!active && active.pausedAt === null)
 
-  const suggested = nextWorkout(sessions)
   const info = weekInfo(settings.programStart, today)
   const phase = localizePhase(info.phase, lang)
 
@@ -466,48 +460,6 @@ export function HomeView({
               {t(`Starts automatically on your first saved workout (${todayISO()}).`, `Стартует автоматически после первой сохранённой тренировки (${todayISO()}).`)}
             </p>
           )}
-          <div className="list" style={{ marginTop: 12, borderTop: '1px solid var(--line-soft)', paddingTop: 6 }}>
-            {(['A', 'B'] as WorkoutId[]).map((wId) => {
-              const w = WORKOUTS[wId]
-              const isNext = wId === suggested
-              return (
-                <div className="list-item wrap" key={wId} style={{ padding: '10px 0', gap: 10 }}>
-                  <span className="w-badge" data-w={wId}>
-                    {wId}
-                  </span>
-                  <div className="grow">
-                    <div className="row" style={{ gap: 6 }}>
-                      <span style={{ fontWeight: 750 }}>{t(w.name, `Тренировка ${wId}`)}</span>
-                      {isNext && <span className="tag tag-accent">{t('Up next', 'Следующая')}</span>}
-                    </div>
-                    <div className="small muted">
-                      {pluralExercises(w.slots.length, lang)} · ~{estimateMinutes(wId, info.phase.id)} {t('min', 'мин')}
-                    </div>
-                  </div>
-                  <div className="row" style={{ gap: 6 }}>
-                    <button
-                      type="button"
-                      className="btn btn-ghost"
-                      style={{ minHeight: 34, padding: '0 12px', fontSize: '0.82rem' }}
-                      id={`open-preview-${wId}`}
-                      onClick={() => setPreview(wId)}
-                    >
-                      {t('Preview', 'Состав')}
-                    </button>
-                    <button
-                      type="button"
-                      className={isNext ? 'btn btn-primary' : 'btn btn-ghost'}
-                      style={{ minHeight: 34, padding: '0 14px', fontSize: '0.84rem' }}
-                      id={`start-workout-${wId}`}
-                      onClick={() => onStart(wId)}
-                    >
-                      <Icon name="play" /> {t('Start', 'Начать')}
-                    </button>
-                  </div>
-                </div>
-              )
-            })}
-          </div>
         </section>
       )}
 
@@ -538,18 +490,6 @@ export function HomeView({
         </section>
       )}
 
-      {preview && (
-        <WorkoutPreview
-          workout={preview}
-          onClose={() => setPreview(null)}
-          onStart={() => {
-            const id = preview
-            setPreview(null)
-            onStart(id)
-          }}
-          onOpenExercise={setDetail}
-        />
-      )}
       {editingPlan && (
         <CustomPlanSheet
           initial={editingPlan === 'new' ? null : editingPlan}

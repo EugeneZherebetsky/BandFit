@@ -1,23 +1,16 @@
 import { useState } from 'react'
-import { WORKOUTS } from '../data/program'
 import { pluralExercises, useI18n } from '../lib/i18n'
 import { estimateCustomMinutes } from '../lib/progress'
 import { addDaysISO, formatScheduleDate } from '../lib/schedule'
-import type { CustomPlan, ScheduledWorkout, SessionKind } from '../lib/types'
+import type { CustomPlan, ScheduledWorkout } from '../lib/types'
 import { Icon } from './Icon'
 import { Sheet } from './ui'
 
-type ChoiceKey = `plan:${string}` | 'A' | 'B'
-
-function choiceFromItem(existing: ScheduledWorkout | null | undefined, customPlans: CustomPlan[]): ChoiceKey {
-  if (existing) {
-    if (existing.kind === 'Custom' && existing.planId && customPlans.some((p) => p.id === existing.planId)) {
-      return `plan:${existing.planId}`
-    }
-    if (existing.kind === 'A' || existing.kind === 'B') return existing.kind
+function initialPlanId(existing: ScheduledWorkout | null | undefined, customPlans: CustomPlan[]): string {
+  if (existing?.kind === 'Custom' && existing.planId && customPlans.some((p) => p.id === existing.planId)) {
+    return existing.planId
   }
-  if (customPlans.length > 0) return `plan:${customPlans[0].id}`
-  return 'A'
+  return customPlans[0]?.id ?? ''
 }
 
 export function ScheduleSheet({
@@ -40,7 +33,7 @@ export function ScheduleSheet({
   const { lang, t } = useI18n()
   const [today] = useState(() => new Date())
   const [date, setDate] = useState(initialDate)
-  const [choice, setChoice] = useState<ChoiceKey>(() => choiceFromItem(existing, customPlans))
+  const [planId, setPlanId] = useState<string>(() => initialPlanId(existing, customPlans))
   const [note, setNote] = useState(existing?.note ?? '')
 
   const nextMonOffset = ((8 - today.getDay()) % 7) || 7
@@ -52,32 +45,18 @@ export function ScheduleSheet({
     { iso: addDaysISO(today, nextMonOffset), label: t('Next Mon', 'След. пн') },
   ]
 
-  const buildItem = (): ScheduledWorkout | null => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return null
-    const cleanNote = note.trim() ? note.trim().slice(0, 120) : undefined
-    if (choice.startsWith('plan:')) {
-      const planId = choice.slice(5)
-      const plan = customPlans.find((p) => p.id === planId)
-      if (!plan) return null
-      return {
-        date,
-        kind: 'Custom',
-        planId: plan.id,
-        planName: plan.name,
-        ...(cleanNote ? { note: cleanNote } : {}),
-      }
-    }
-    const kind: SessionKind = choice === 'B' ? 'B' : 'A'
-    return {
-      date,
-      kind,
-      ...(cleanNote ? { note: cleanNote } : {}),
-    }
-  }
+  const selectedPlan = customPlans.find((p) => p.id === planId) ?? null
 
   const handleSave = () => {
-    const item = buildItem()
-    if (!item) return
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !selectedPlan) return
+    const cleanNote = note.trim() ? note.trim().slice(0, 120) : undefined
+    const item: ScheduledWorkout = {
+      date,
+      kind: 'Custom',
+      planId: selectedPlan.id,
+      planName: selectedPlan.name,
+      ...(cleanNote ? { note: cleanNote } : {}),
+    }
     onSave(item, existing && existing.date !== item.date ? existing.date : undefined)
   }
 
@@ -122,60 +101,45 @@ export function ScheduleSheet({
       </div>
 
       <div className="stack" style={{ gap: 8 }}>
-        <span className="label">{t('Workout or plan', 'Тренировка или план')}</span>
-        <div className="card list">
-          {customPlans.map((plan) => {
-            const key: ChoiceKey = `plan:${plan.id}`
-            const selected = choice === key
-            return (
-              <button
-                key={plan.id}
-                type="button"
-                className="list-item"
-                id={`schedule-choice-plan-${plan.id}`}
-                aria-pressed={selected}
-                onClick={() => setChoice(key)}
-                style={selected ? { background: 'var(--accent-soft)' } : undefined}
-              >
-                <span className="w-badge" data-w="Custom">
-                  {plan.name.slice(0, 1).toUpperCase()}
-                </span>
-                <div className="grow">
-                  <div style={{ fontWeight: 750 }}>{plan.name}</div>
-                  <div className="small muted">
-                    {pluralExercises(plan.items.length, lang)} · ~{estimateCustomMinutes(plan.items)} {t('min', 'мин')}
+        <span className="label">{t('Training plan', 'План тренировки')}</span>
+        {customPlans.length === 0 ? (
+          <div className="card card-pad">
+            <p className="small muted">
+              {t(
+                'You don’t have any custom plans yet. Create a plan on the Train tab first, then schedule it here.',
+                'У вас пока нет своих планов. Сначала создайте план на вкладке «Тренировка», а затем запланируйте его здесь.',
+              )}
+            </p>
+          </div>
+        ) : (
+          <div className="card list">
+            {customPlans.map((plan) => {
+              const selected = planId === plan.id
+              return (
+                <button
+                  key={plan.id}
+                  type="button"
+                  className="list-item"
+                  id={`schedule-choice-plan-${plan.id}`}
+                  aria-pressed={selected}
+                  onClick={() => setPlanId(plan.id)}
+                  style={selected ? { background: 'var(--accent-soft)' } : undefined}
+                >
+                  <span className="w-badge" data-w="Custom">
+                    {plan.name.slice(0, 1).toUpperCase()}
+                  </span>
+                  <div className="grow">
+                    <div style={{ fontWeight: 750 }}>{plan.name}</div>
+                    <div className="small muted">
+                      {pluralExercises(plan.items.length, lang)} · ~{estimateCustomMinutes(plan.items)} {t('min', 'мин')}
+                    </div>
                   </div>
-                </div>
-                {selected && <Icon name="check" style={{ color: 'var(--accent)' }} />}
-              </button>
-            )
-          })}
-          {(['A', 'B'] as const).map((wId) => {
-            const selected = choice === wId
-            return (
-              <button
-                key={wId}
-                type="button"
-                className="list-item"
-                id={`schedule-choice-${wId}`}
-                aria-pressed={selected}
-                onClick={() => setChoice(wId)}
-                style={selected ? { background: 'var(--accent-soft)' } : undefined}
-              >
-                <span className="w-badge" data-w={wId}>
-                  {wId}
-                </span>
-                <div className="grow">
-                  <div style={{ fontWeight: 750 }}>{t(WORKOUTS[wId].name, `Тренировка ${wId}`)}</div>
-                  <div className="small muted">
-                    {pluralExercises(WORKOUTS[wId].slots.length, lang)} · {t('Built-in guide', 'Базовая программа')}
-                  </div>
-                </div>
-                {selected && <Icon name="check" style={{ color: 'var(--accent)' }} />}
-              </button>
-            )
-          })}
-        </div>
+                  {selected && <Icon name="check" style={{ color: 'var(--accent)' }} />}
+                </button>
+              )
+            })}
+          </div>
+        )}
       </div>
 
       <div className="stack" style={{ gap: 6 }}>
@@ -218,6 +182,7 @@ export function ScheduleSheet({
           type="button"
           className="btn btn-primary grow"
           id="schedule-save"
+          disabled={!selectedPlan}
           onClick={handleSave}
         >
           <Icon name="check" /> {t('Save schedule', 'Сохранить')}
