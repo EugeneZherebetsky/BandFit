@@ -290,124 +290,126 @@ export function HomeView({
         )}
       </section>
 
-      <section className="section" id="home-schedule">
-        <div className="section-head">
-          <h2>{t('Upcoming schedule', 'Расписание тренировок')}</h2>
-          <button
-            type="button"
-            className="btn btn-ghost"
-            style={{ minHeight: 36, fontSize: '0.86rem', padding: '0 14px' }}
-            id="new-schedule-btn"
-            onClick={() => setSchedulingDate(schedule[todayStr] ? addDaysISO(today, 1) : todayStr)}
-          >
-            <Icon name="plus" /> {t('Plan workout', 'Запланировать')}
-          </button>
-        </div>
-
-        <div className="card card-pad stack" style={{ gap: 14 }}>
-          <div className="week-strip schedule-strip" role="group" aria-label={t('Next 7 days', 'Ближайшие 7 дней')}>
-            {next7Days.map(({ iso, dow, dayNum, isToday }) => {
-              const planned = schedule[iso]
-              const done = completedDates.has(iso)
-              const label = planned ? scheduledLabel(planned, customPlans, lang) : t('Tap to plan', 'Нажмите, чтобы запланировать')
-              const badgeText = planned
-                ? planned.kind === 'Custom'
-                  ? label.slice(0, 1).toUpperCase()
-                  : planned.kind
-                : null
-              return (
-                <button
-                  key={iso}
-                  type="button"
-                  className="day day-btn"
-                  id={`schedule-day-${iso}`}
-                  data-done={done}
-                  data-planned={!!planned}
-                  data-today={isToday}
-                  onClick={() => setSchedulingDate(iso)}
-                  title={`${dow} ${dayNum} · ${label}`}
-                >
-                  <span style={{ textTransform: 'capitalize' }}>{dow}</span>
-                  <span className="day-num num">{dayNum}</span>
-                  <span className="day-dot" data-w={planned?.kind}>
-                    {done ? (
-                      <Icon name="check" strokeWidth={3} />
-                    ) : badgeText ? (
-                      badgeText
-                    ) : (
-                      <Icon name="plus" />
-                    )}
-                  </span>
-                </button>
-              )
-            })}
+      {user && (
+        <section className="section" id="home-schedule">
+          <div className="section-head">
+            <h2>{t('Upcoming schedule', 'Расписание тренировок')}</h2>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              style={{ minHeight: 36, fontSize: '0.86rem', padding: '0 14px' }}
+              id="new-schedule-btn"
+              onClick={() => setSchedulingDate(schedule[todayStr] ? addDaysISO(today, 1) : todayStr)}
+            >
+              <Icon name="plus" /> {t('Plan workout', 'Запланировать')}
+            </button>
           </div>
 
-          {upcomingScheduled.length === 0 ? (
-            <p className="tiny muted">
-              {t(
-                'Tap any day above or “Plan workout” to schedule your next trainings.',
-                'Нажмите на любой день выше или «Запланировать», чтобы составить график тренировок.',
-              )}
-            </p>
-          ) : (
-            <div className="list" style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 6 }}>
-              {upcomingScheduled.map((item) => {
-                const label = scheduledLabel(item, customPlans, lang)
-                const done = completedDates.has(item.date)
-                const isCustomMissing =
-                  item.kind === 'Custom' && !(item.planId && customPlans.some((p) => p.id === item.planId))
+          <div className="card card-pad stack" style={{ gap: 14 }}>
+            <div className="week-strip schedule-strip" role="group" aria-label={t('Next 7 days', 'Ближайшие 7 дней')}>
+              {next7Days.map(({ iso, dow, dayNum, isToday }) => {
+                const planned = schedule[iso]
+                const done = completedDates.has(iso)
+                const label = planned ? scheduledLabel(planned, customPlans, lang) : t('Tap to plan', 'Нажмите, чтобы запланировать')
+                const badgeText = planned
+                  ? planned.kind === 'Custom'
+                    ? label.slice(0, 1).toUpperCase()
+                    : planned.kind
+                  : null
                 return (
-                  <div className="list-item wrap" key={item.date} style={{ padding: '10px 0', gap: 10 }}>
-                    <span className="w-badge" data-w={item.kind}>
-                      {item.kind === 'Custom' ? label.slice(0, 1).toUpperCase() : item.kind}
-                    </span>
-                    <div className="grow">
-                      <div className="row wrap" style={{ gap: 6 }}>
-                        <span style={{ fontWeight: 750 }}>{label}</span>
-                        <span className="tag">{formatScheduleDate(item.date, today, lang)}</span>
-                        {done && <span className="tag tag-band">{t('Done', 'Выполнено')}</span>}
-                      </div>
-                      {item.note && <div className="small muted">{item.note}</div>}
-                    </div>
-                    <div className="row" style={{ gap: 6 }}>
-                      {!isCustomMissing && (
-                        <button
-                          type="button"
-                          className={item.date === todayStr && !done ? 'btn btn-primary' : 'btn btn-ghost'}
-                          style={{ minHeight: 34, padding: '0 12px', fontSize: '0.84rem' }}
-                          id={`start-scheduled-${item.date}`}
-                          onClick={() => startScheduled(item)}
-                        >
-                          <Icon name="play" /> {t('Start', 'Начать')}
-                        </button>
+                  <button
+                    key={iso}
+                    type="button"
+                    className="day day-btn"
+                    id={`schedule-day-${iso}`}
+                    data-done={done}
+                    data-planned={!!planned}
+                    data-today={isToday}
+                    onClick={() => setSchedulingDate(iso)}
+                    title={`${dow} ${dayNum} · ${label}`}
+                  >
+                    <span style={{ textTransform: 'capitalize' }}>{dow}</span>
+                    <span className="day-num num">{dayNum}</span>
+                    <span className="day-dot" data-w={planned?.kind}>
+                      {done ? (
+                        <Icon name="check" strokeWidth={3} />
+                      ) : badgeText ? (
+                        badgeText
+                      ) : (
+                        <Icon name="plus" />
                       )}
-                      <button
-                        type="button"
-                        className="btn btn-quiet btn-icon"
-                        style={{ ['--h' as string]: '34px' }}
-                        aria-label={t(`Edit ${label}`, `Изменить «${label}»`)}
-                        onClick={() => setSchedulingDate(item.date)}
-                      >
-                        <Icon name="edit" />
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-quiet btn-icon"
-                        style={{ ['--h' as string]: '34px', color: 'var(--danger)' }}
-                        aria-label={t(`Remove ${label}`, `Удалить «${label}»`)}
-                        onClick={() => removeScheduled(item.date)}
-                      >
-                        <Icon name="trash" />
-                      </button>
-                    </div>
-                  </div>
+                    </span>
+                  </button>
                 )
               })}
             </div>
-          )}
-        </div>
-      </section>
+
+            {upcomingScheduled.length === 0 ? (
+              <p className="tiny muted">
+                {t(
+                  'Tap any day above or “Plan workout” to schedule your next trainings.',
+                  'Нажмите на любой день выше или «Запланировать», чтобы составить график тренировок.',
+                )}
+              </p>
+            ) : (
+              <div className="list" style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 6 }}>
+                {upcomingScheduled.map((item) => {
+                  const label = scheduledLabel(item, customPlans, lang)
+                  const done = completedDates.has(item.date)
+                  const isCustomMissing =
+                    item.kind === 'Custom' && !(item.planId && customPlans.some((p) => p.id === item.planId))
+                  return (
+                    <div className="list-item wrap" key={item.date} style={{ padding: '10px 0', gap: 10 }}>
+                      <span className="w-badge" data-w={item.kind}>
+                        {item.kind === 'Custom' ? label.slice(0, 1).toUpperCase() : item.kind}
+                      </span>
+                      <div className="grow">
+                        <div className="row wrap" style={{ gap: 6 }}>
+                          <span style={{ fontWeight: 750 }}>{label}</span>
+                          <span className="tag">{formatScheduleDate(item.date, today, lang)}</span>
+                          {done && <span className="tag tag-band">{t('Done', 'Выполнено')}</span>}
+                        </div>
+                        {item.note && <div className="small muted">{item.note}</div>}
+                      </div>
+                      <div className="row" style={{ gap: 6 }}>
+                        {!isCustomMissing && (
+                          <button
+                            type="button"
+                            className={item.date === todayStr && !done ? 'btn btn-primary' : 'btn btn-ghost'}
+                            style={{ minHeight: 34, padding: '0 12px', fontSize: '0.84rem' }}
+                            id={`start-scheduled-${item.date}`}
+                            onClick={() => startScheduled(item)}
+                          >
+                            <Icon name="play" /> {t('Start', 'Начать')}
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          className="btn btn-quiet btn-icon"
+                          style={{ ['--h' as string]: '34px' }}
+                          aria-label={t(`Edit ${label}`, `Изменить «${label}»`)}
+                          onClick={() => setSchedulingDate(item.date)}
+                        >
+                          <Icon name="edit" />
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-quiet btn-icon"
+                          style={{ ['--h' as string]: '34px', color: 'var(--danger)' }}
+                          aria-label={t(`Remove ${label}`, `Удалить «${label}»`)}
+                          onClick={() => removeScheduled(item.date)}
+                        >
+                          <Icon name="trash" />
+                        </button>
+                      </div>
+                    </div>
+                  )
+                })}
+              </div>
+            )}
+          </div>
+        </section>
+      )}
 
       <section className="stats" aria-label={t('Training summary', 'Сводка тренировок')}>
         <div className="card stat">
@@ -428,84 +430,86 @@ export function HomeView({
         </div>
       </section>
 
-      <section className="card card-pad">
-        <div className="row between">
-          <div>
-            <div className="eyebrow">{t('8-week progression', '8-недельная прогрессия')}</div>
-            <h3 style={{ marginTop: 2 }}>
-              {t(`Week ${info.planWeek} of 8 · ${phase.name}`, `Неделя ${info.planWeek} из 8 · ${phase.name}`)}
-              {info.cycle > 1 ? t(` (Cycle ${info.cycle})`, ` (Цикл ${info.cycle})`) : ''}
-            </h3>
+      {user && (
+        <section className="card card-pad" id="home-progression">
+          <div className="row between">
+            <div>
+              <div className="eyebrow">{t('8-week progression', '8-недельная прогрессия')}</div>
+              <h3 style={{ marginTop: 2 }}>
+                {t(`Week ${info.planWeek} of 8 · ${phase.name}`, `Неделя ${info.planWeek} из 8 · ${phase.name}`)}
+                {info.cycle > 1 ? t(` (Cycle ${info.cycle})`, ` (Цикл ${info.cycle})`) : ''}
+              </h3>
+            </div>
+            <span className="tag tag-accent">
+              {t('Wk', 'Нед.')} {info.phase.weeks}
+            </span>
           </div>
-          <span className="tag tag-accent">
-            {t('Wk', 'Нед.')} {info.phase.weeks}
-          </span>
-        </div>
-        <p className="small muted" style={{ marginTop: 6 }}>
-          {phase.what}
-        </p>
-        <div className="phase-bar" aria-label={t(`Week ${info.planWeek} of 8`, `Неделя ${info.planWeek} из 8`)}>
-          {Array.from({ length: 8 }, (_, i) => {
-            const wk = i + 1
-            return (
-              <i
-                key={wk}
-                data-phase={phaseForPlanWeek(wk)}
-                data-current={wk === info.planWeek}
-                data-past={wk < info.planWeek}
-                title={t(`Week ${wk}`, `Неделя ${wk}`)}
-              />
-            )
-          })}
-        </div>
-        {!settings.programStart && (
-          <p className="tiny muted" style={{ marginTop: 10 }}>
-            {t(`Starts automatically on your first saved workout (${todayISO()}).`, `Стартует автоматически после первой сохранённой тренировки (${todayISO()}).`)}
+          <p className="small muted" style={{ marginTop: 6 }}>
+            {phase.what}
           </p>
-        )}
-        <div className="list" style={{ marginTop: 12, borderTop: '1px solid var(--line-soft)', paddingTop: 6 }}>
-          {(['A', 'B'] as WorkoutId[]).map((wId) => {
-            const w = WORKOUTS[wId]
-            const isNext = wId === suggested
-            return (
-              <div className="list-item wrap" key={wId} style={{ padding: '10px 0', gap: 10 }}>
-                <span className="w-badge" data-w={wId}>
-                  {wId}
-                </span>
-                <div className="grow">
+          <div className="phase-bar" aria-label={t(`Week ${info.planWeek} of 8`, `Неделя ${info.planWeek} из 8`)}>
+            {Array.from({ length: 8 }, (_, i) => {
+              const wk = i + 1
+              return (
+                <i
+                  key={wk}
+                  data-phase={phaseForPlanWeek(wk)}
+                  data-current={wk === info.planWeek}
+                  data-past={wk < info.planWeek}
+                  title={t(`Week ${wk}`, `Неделя ${wk}`)}
+                />
+              )
+            })}
+          </div>
+          {!settings.programStart && (
+            <p className="tiny muted" style={{ marginTop: 10 }}>
+              {t(`Starts automatically on your first saved workout (${todayISO()}).`, `Стартует автоматически после первой сохранённой тренировки (${todayISO()}).`)}
+            </p>
+          )}
+          <div className="list" style={{ marginTop: 12, borderTop: '1px solid var(--line-soft)', paddingTop: 6 }}>
+            {(['A', 'B'] as WorkoutId[]).map((wId) => {
+              const w = WORKOUTS[wId]
+              const isNext = wId === suggested
+              return (
+                <div className="list-item wrap" key={wId} style={{ padding: '10px 0', gap: 10 }}>
+                  <span className="w-badge" data-w={wId}>
+                    {wId}
+                  </span>
+                  <div className="grow">
+                    <div className="row" style={{ gap: 6 }}>
+                      <span style={{ fontWeight: 750 }}>{t(w.name, `Тренировка ${wId}`)}</span>
+                      {isNext && <span className="tag tag-accent">{t('Up next', 'Следующая')}</span>}
+                    </div>
+                    <div className="small muted">
+                      {pluralExercises(w.slots.length, lang)} · ~{estimateMinutes(wId, info.phase.id)} {t('min', 'мин')}
+                    </div>
+                  </div>
                   <div className="row" style={{ gap: 6 }}>
-                    <span style={{ fontWeight: 750 }}>{t(w.name, `Тренировка ${wId}`)}</span>
-                    {isNext && <span className="tag tag-accent">{t('Up next', 'Следующая')}</span>}
-                  </div>
-                  <div className="small muted">
-                    {pluralExercises(w.slots.length, lang)} · ~{estimateMinutes(wId, info.phase.id)} {t('min', 'мин')}
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      style={{ minHeight: 34, padding: '0 12px', fontSize: '0.82rem' }}
+                      id={`open-preview-${wId}`}
+                      onClick={() => setPreview(wId)}
+                    >
+                      {t('Preview', 'Состав')}
+                    </button>
+                    <button
+                      type="button"
+                      className={isNext ? 'btn btn-primary' : 'btn btn-ghost'}
+                      style={{ minHeight: 34, padding: '0 14px', fontSize: '0.84rem' }}
+                      id={`start-workout-${wId}`}
+                      onClick={() => onStart(wId)}
+                    >
+                      <Icon name="play" /> {t('Start', 'Начать')}
+                    </button>
                   </div>
                 </div>
-                <div className="row" style={{ gap: 6 }}>
-                  <button
-                    type="button"
-                    className="btn btn-ghost"
-                    style={{ minHeight: 34, padding: '0 12px', fontSize: '0.82rem' }}
-                    id={`open-preview-${wId}`}
-                    onClick={() => setPreview(wId)}
-                  >
-                    {t('Preview', 'Состав')}
-                  </button>
-                  <button
-                    type="button"
-                    className={isNext ? 'btn btn-primary' : 'btn btn-ghost'}
-                    style={{ minHeight: 34, padding: '0 14px', fontSize: '0.84rem' }}
-                    id={`start-workout-${wId}`}
-                    onClick={() => onStart(wId)}
-                  >
-                    <Icon name="play" /> {t('Start', 'Начать')}
-                  </button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      </section>
+              )
+            })}
+          </div>
+        </section>
+      )}
 
       {hints.length > 0 && (
         <section className="callout callout-band">
