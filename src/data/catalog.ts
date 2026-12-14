@@ -68,6 +68,53 @@ export function formatSlugL(slug: string, lang: Language): string {
   return formatSlug(slug)
 }
 
+export const MIN_EQUIPMENT_GROUP_SIZE = 10
+
+export interface EquipmentGroups {
+  /** Equipment slugs with >= MIN_EQUIPMENT_GROUP_SIZE exercises, sorted by count descending. */
+  options: [string, number][]
+  /** Set of major equipment slugs for fast 'other' filtering. */
+  majorSlugs: Set<string>
+  /** Combined exercise count across all minor (< MIN_EQUIPMENT_GROUP_SIZE) equipment types. */
+  otherCount: number
+}
+
+export function buildEquipmentGroups(
+  catalogItems: RepDbExercise[],
+  minCount = MIN_EQUIPMENT_GROUP_SIZE,
+): EquipmentGroups {
+  const counts = new Map<string, number>()
+  for (const c of catalogItems) {
+    const slug = c.equipment ?? 'bodyweight'
+    counts.set(slug, (counts.get(slug) ?? 0) + 1)
+  }
+  const options: [string, number][] = []
+  const majorSlugs = new Set<string>(['core'])
+  let otherCount = 0
+  for (const [slug, n] of counts.entries()) {
+    if (n >= minCount) {
+      options.push([slug, n])
+      majorSlugs.add(slug)
+    } else {
+      otherCount += n
+    }
+  }
+  options.sort((a, b) => b[1] - a[1])
+  return { options, majorSlugs, otherCount }
+}
+
+export function matchesEquipmentFilter(
+  e: UnifiedExercise,
+  equip: string,
+  majorSlugs: Set<string>,
+): boolean {
+  if (equip === 'all') return true
+  if (equip === 'bands') return e.equipmentSlug === 'resistance_band' || e.equipmentSlug === 'loop_band'
+  if (equip === 'stretching') return e.category === 'stretching'
+  if (equip === 'other') return !e.isCore && !majorSlugs.has(e.equipmentSlug)
+  return e.equipmentSlug === equip
+}
+
 function mapBodyPartToGroup(e: RepDbExercise): MuscleGroup {
   const bp = e.body_part
   const prim = new Set(e.primary_muscles ?? [])
