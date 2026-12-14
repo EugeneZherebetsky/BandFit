@@ -505,6 +505,11 @@ function MainStep({
               <span className="figure-cap">{idx === 0 ? t('Start', 'Старт') : t('Peak', 'Пик')}</span>
             </div>
           ))}
+          {block.length > 1 && (
+            <span className="tag tag-accent">
+              {t('Superset', 'Суперсет')} {block.map((b) => b.label).join(' + ')}
+            </span>
+          )}
         </button>
       ) : (
         <button type="button" className="figure set-figure" style={{ padding: 0, cursor: 'zoom-in' }} onClick={() => onOpen(ex.id)} id="set-figure" aria-label={ex.name}>
