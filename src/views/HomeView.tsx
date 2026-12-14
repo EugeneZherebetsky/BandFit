@@ -504,6 +504,11 @@ export function HomeView({
             setEditingPlan(null)
             onStartCustom(plan)
           }}
+          onDelete={(plan) => {
+            deletePlan(plan.id)
+            setEditingPlan(null)
+            onToast(t('Plan deleted', 'План удалён'))
+          }}
         />
       )}
       {schedulingDate && (

@@ -78,11 +78,13 @@ export function CustomPlanSheet({
   onClose,
   onSave,
   onSaveAndStart,
+  onDelete,
 }: {
   initial?: CustomPlan | null
   onClose: () => void
   onSave: (plan: CustomPlan) => void
   onSaveAndStart: (plan: CustomPlan) => void
+  onDelete?: (plan: CustomPlan) => void
 }) {
   const { settings } = useStore()
   const { lang, t } = useI18n()
@@ -621,6 +623,20 @@ export function CustomPlanSheet({
           <Icon name="play" /> {t('Save & start', 'Сохранить и начать')}
         </button>
       </div>
+      {initial && onDelete && (
+        <button
+          type="button"
+          className="btn btn-danger btn-block"
+          id="plan-delete"
+          onClick={() => {
+            if (window.confirm(t(`Delete custom plan "${initial.name}"?`, `Удалить план «${initial.name}»?`))) {
+              onDelete(initial)
+            }
+          }}
+        >
+          <Icon name="trash" /> {t('Delete plan', 'Удалить план')}
+        </button>
+      )}
     </Sheet>
   )
 }
