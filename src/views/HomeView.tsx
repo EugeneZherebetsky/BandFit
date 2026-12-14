@@ -1,7 +1,6 @@
 import { useState } from 'react'
 import { getAnyExercise, useCatalog } from '../data/catalog'
-import { WEEK_DAYS_RU } from '../data/exercises.ru'
-import { WEEK_PLAN, WORKOUTS } from '../data/program'
+import { WORKOUTS } from '../data/program'
 import { AuthSheet } from '../components/AuthSheet'
 import { CustomPlanSheet } from '../components/CustomPlanSheet'
 import { ExerciseSheet } from '../components/ExerciseSheet'
@@ -19,8 +18,6 @@ import {
   nextWorkout,
   phaseForPlanWeek,
   progressHints,
-  sessionsInWeek,
-  startOfWeek,
   todayISO,
   weekInfo,
   weekStreak,
@@ -28,7 +25,7 @@ import {
 import { elapsedMs } from '../lib/session'
 import { useStore } from '../lib/store'
 import { fmtClock, useNow } from '../lib/timer'
-import type { CustomPlan, ExerciseId, SessionKind, WorkoutId } from '../lib/types'
+import type { CustomPlan, ExerciseId, WorkoutId } from '../lib/types'
 
 export function HomeView({
   onStart,
@@ -55,25 +52,8 @@ export function HomeView({
   const info = weekInfo(settings.programStart, today)
   const phase = localizePhase(info.phase, lang)
 
-  const wkStart = startOfWeek(today)
-  const thisWeek = sessionsInWeek(sessions, wkStart)
   const streak = weekStreak(sessions, 3, today)
   const hints = progressHints(sessions, settings)
-  const todayDow = (today.getDay() + 6) % 7 // Mon=0 .. Sun=6
-
-  const doneByDow = new Map<number, SessionKind>()
-  for (const s of thisWeek) {
-    const d = new Date(s.startedAt)
-    doneByDow.set((d.getDay() + 6) % 7, s.workout)
-  }
-
-  const oddWeek = info.week % 2 === 1
-  const weekLabels = WEEK_PLAN.map((d, i) => {
-    if (d.kind !== 'train') return d.label
-    if (i === 0) return oddWeek ? 'A' : 'B'
-    if (i === 2) return oddWeek ? 'B' : 'A'
-    return oddWeek ? 'A' : 'B'
-  })
 
   return (
     <div className="page" id="page-home">
@@ -249,61 +229,6 @@ export function HomeView({
             ))}
           </div>
         )}
-      </section>
-
-      <section className="section">
-        <div className="section-head">
-          <h2>{t('This week', 'Эта неделя')}</h2>
-          <span className="small muted num">
-            {thisWeek.length} / 3 {t('sessions', 'трен.')}
-          </span>
-        </div>
-        <div className="card card-pad">
-          <div className="week-strip">
-            {WEEK_PLAN.map((d, i) => {
-              const done = doneByDow.get(i)
-              return (
-                <div
-                  key={d.day}
-                  className="day"
-                  data-kind={d.kind}
-                  data-done={!!done}
-                  data-today={i === todayDow}
-                >
-                  <span>{lang === 'ru' ? WEEK_DAYS_RU[i] : d.day}</span>
-                  <span
-                    className="day-dot"
-                    title={
-                      done
-                        ? done === 'Custom'
-                          ? t('Completed custom workout', 'Выполнена своя тренировка')
-                          : t(`Completed Workout ${done}`, `Выполнена тренировка ${done}`)
-                        : weekLabels[i]
-                    }
-                  >
-                    {done ? (
-                      <Icon name="check" strokeWidth={3} />
-                    ) : d.kind === 'train' ? (
-                      weekLabels[i]
-                    ) : d.kind === 'walk' ? (
-                      <Icon name="walk" />
-                    ) : d.kind === 'active' ? (
-                      <Icon name="sun" />
-                    ) : (
-                      <Icon name="moon" />
-                    )}
-                  </span>
-                </div>
-              )
-            })}
-          </div>
-          <p className="tiny muted" style={{ marginTop: 10 }}>
-            {t(
-              'Three non-consecutive days a week, alternating A–B–A then B–A–B.',
-              'Три несмежных дня в неделю с чередованием: A–B–A, затем B–A–B.',
-            )}
-          </p>
-        </div>
       </section>
 
       <section className="stats" aria-label={t('Training summary', 'Сводка тренировок')}>
