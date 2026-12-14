@@ -3,9 +3,11 @@ import {
   CORE_COUNT,
   allCatalogUnified,
   allCoreUnified,
+  buildEquipmentGroups,
   exerciseThumb,
   formatSlugL,
   getAnyExercise,
+  matchesEquipmentFilter,
   useCatalog,
 } from '../data/catalog'
 import { MUSCLE_GROUPS } from '../data/exercises'
@@ -98,31 +100,18 @@ export function CustomPlanSheet({
     [catalogItems, lang],
   )
 
-  const equipmentOptions = useMemo(() => {
-    const map = new Map<string, number>()
-    for (const c of catalogItems) {
-      const slug = c.equipment ?? 'bodyweight'
-      map.set(slug, (map.get(slug) ?? 0) + 1)
-    }
-    return [...map.entries()].sort((a, b) => b[1] - a[1])
-  }, [catalogItems])
+  const equipmentGroups = useMemo(() => buildEquipmentGroups(catalogItems), [catalogItems])
 
   const catalog = useMemo(() => {
     const q = query.trim().toLowerCase()
     const numQ = q.replace('#', '').replace('№', '')
     return allExercises.filter((e) => {
-      if (equip === 'bands') {
-        if (e.equipmentSlug !== 'resistance_band' && e.equipmentSlug !== 'loop_band') return false
-      } else if (equip === 'stretching') {
-        if (e.category !== 'stretching') return false
-      } else if (equip !== 'all' && e.equipmentSlug !== equip) {
-        return false
-      }
+      if (!matchesEquipmentFilter(e, equip, equipmentGroups.majorSlugs)) return false
       if (group !== 'All' && e.group !== group) return false
       if (!q) return true
       return e.searchText.includes(q) || (typeof e.id === 'number' && String(e.id) === numQ)
     })
-  }, [allExercises, equip, group, query])
+  }, [allExercises, equip, equipmentGroups.majorSlugs, group, query])
 
   const addExercise = (exerciseId: ExerciseId) => setItems((list) => [...list, defaultItemFor(exerciseId)])
 
@@ -501,6 +490,7 @@ export function CustomPlanSheet({
               ['barbell', t('Barbell', 'Штанга')],
               ['kettlebell', t('Kettlebell', 'Гиря')],
               ['stretching', t('Stretching', 'Растяжка')],
+              ...(equipmentGroups.otherCount > 0 ? ([['other', t('Others', 'Другое')]] as const) : []),
             ] as const
           ).map(([id, label]) => (
             <button
@@ -520,20 +510,23 @@ export function CustomPlanSheet({
         <select
           className="input"
           style={{ padding: '7px 10px', fontSize: '0.84rem' }}
-          aria-label={t('All 64 equipment types', 'Все 64 вида оборудования')}
+          aria-label={t('Filter by equipment', 'Фильтр по оборудованию')}
           value={equip === 'bands' || equip === 'stretching' ? 'all' : equip}
           onChange={(e) => {
             setEquip(e.target.value)
             setPickerLimit(PICKER_PAGE)
           }}
         >
-          <option value="all">{t('All equipment (64+)', 'Всё оборудование (64+)')}</option>
+          <option value="all">{t('All equipment', 'Всё оборудование')}</option>
           <option value="core">{t(`Core Band Guide (${CORE_COUNT})`, `Базовые с лентой (${CORE_COUNT})`)}</option>
-          {equipmentOptions.map(([slug, n]) => (
+          {equipmentGroups.options.map(([slug, n]) => (
             <option key={slug} value={slug}>
               {formatSlugL(slug, lang)} ({n})
             </option>
           ))}
+          {equipmentGroups.otherCount > 0 && (
+            <option value="other">{t(`Others (${equipmentGroups.otherCount})`, `Другое (${equipmentGroups.otherCount})`)}</option>
+          )}
         </select>
         <div className="chips" role="group" aria-label={t('Filter exercises', 'Фильтр упражнений')}>
           <button
