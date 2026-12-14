@@ -1,12 +1,20 @@
 import { useState } from 'react'
+import { WORKOUTS } from '../data/program'
 import { pluralExercises, useI18n } from '../lib/i18n'
 import { estimateCustomMinutes } from '../lib/progress'
 import { addDaysISO, formatScheduleDate } from '../lib/schedule'
-import type { CustomPlan, ScheduledWorkout } from '../lib/types'
+import type { CustomPlan, ScheduledWorkout, WorkoutId } from '../lib/types'
 import { Icon } from './Icon'
 import { Sheet } from './ui'
 
-function initialPlanId(existing: ScheduledWorkout | null | undefined, customPlans: CustomPlan[]): string {
+const LEGACY_CHOICE = '__legacy__'
+
+function isLegacyWorkout(item: ScheduledWorkout | null | undefined): item is ScheduledWorkout & { kind: WorkoutId } {
+  return Boolean(item && (item.kind === 'A' || item.kind === 'B'))
+}
+
+function initialChoice(existing: ScheduledWorkout | null | undefined, customPlans: CustomPlan[]): string {
+  if (isLegacyWorkout(existing)) return LEGACY_CHOICE
   if (existing?.kind === 'Custom' && existing.planId && customPlans.some((p) => p.id === existing.planId)) {
     return existing.planId
   }
@@ -33,7 +41,7 @@ export function ScheduleSheet({
   const { lang, t } = useI18n()
   const [today] = useState(() => new Date())
   const [date, setDate] = useState(initialDate)
-  const [planId, setPlanId] = useState<string>(() => initialPlanId(existing, customPlans))
+  const [choice, setChoice] = useState<string>(() => initialChoice(existing, customPlans))
   const [note, setNote] = useState(existing?.note ?? '')
 
   const nextMonOffset = ((8 - today.getDay()) % 7) || 7
@@ -45,11 +53,23 @@ export function ScheduleSheet({
     { iso: addDaysISO(today, nextMonOffset), label: t('Next Mon', 'След. пн') },
   ]
 
-  const selectedPlan = customPlans.find((p) => p.id === planId) ?? null
+  const legacyExisting = isLegacyWorkout(existing) ? existing : null
+  const selectedPlan = choice === LEGACY_CHOICE ? null : (customPlans.find((p) => p.id === choice) ?? null)
+  const canSave = /^\d{4}-\d{2}-\d{2}$/.test(date) && Boolean(selectedPlan || (choice === LEGACY_CHOICE && legacyExisting))
 
   const handleSave = () => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !selectedPlan) return
+    if (!canSave) return
     const cleanNote = note.trim() ? note.trim().slice(0, 120) : undefined
+    if (choice === LEGACY_CHOICE && legacyExisting) {
+      const item: ScheduledWorkout = {
+        date,
+        kind: legacyExisting.kind,
+        ...(cleanNote ? { note: cleanNote } : {}),
+      }
+      onSave(item, legacyExisting.date !== item.date ? legacyExisting.date : undefined)
+      return
+    }
+    if (!selectedPlan) return
     const item: ScheduledWorkout = {
       date,
       kind: 'Custom',
@@ -102,7 +122,7 @@ export function ScheduleSheet({
 
       <div className="stack" style={{ gap: 8 }}>
         <span className="label">{t('Training plan', 'План тренировки')}</span>
-        {customPlans.length === 0 ? (
+        {customPlans.length === 0 && !legacyExisting ? (
           <div className="card card-pad">
             <p className="small muted">
               {t(
@@ -113,8 +133,31 @@ export function ScheduleSheet({
           </div>
         ) : (
           <div className="card list">
+            {legacyExisting && (
+              <button
+                type="button"
+                className="list-item"
+                id={`schedule-choice-legacy-${legacyExisting.kind}`}
+                aria-pressed={choice === LEGACY_CHOICE}
+                onClick={() => setChoice(LEGACY_CHOICE)}
+                style={choice === LEGACY_CHOICE ? { background: 'var(--accent-soft)' } : undefined}
+              >
+                <span className="w-badge" data-w={legacyExisting.kind}>
+                  {legacyExisting.kind}
+                </span>
+                <div className="grow">
+                  <div style={{ fontWeight: 750 }}>
+                    {t(WORKOUTS[legacyExisting.kind].name, `Тренировка ${legacyExisting.kind}`)}
+                  </div>
+                  <div className="small muted">
+                    {pluralExercises(WORKOUTS[legacyExisting.kind].slots.length, lang)} · {t('Current scheduled workout', 'Текущая тренировка')}
+                  </div>
+                </div>
+                {choice === LEGACY_CHOICE && <Icon name="check" style={{ color: 'var(--accent)' }} />}
+              </button>
+            )}
             {customPlans.map((plan) => {
-              const selected = planId === plan.id
+              const selected = choice === plan.id
               return (
                 <button
                   key={plan.id}
@@ -122,7 +165,7 @@ export function ScheduleSheet({
                   className="list-item"
                   id={`schedule-choice-plan-${plan.id}`}
                   aria-pressed={selected}
-                  onClick={() => setPlanId(plan.id)}
+                  onClick={() => setChoice(plan.id)}
                   style={selected ? { background: 'var(--accent-soft)' } : undefined}
                 >
                   <span className="w-badge" data-w="Custom">
@@ -182,7 +225,7 @@ export function ScheduleSheet({
           type="button"
           className="btn btn-primary grow"
           id="schedule-save"
-          disabled={!selectedPlan}
+          disabled={!canSave}
           onClick={handleSave}
         >
           <Icon name="check" /> {t('Save schedule', 'Сохранить')}
