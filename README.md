@@ -35,5 +35,17 @@ npm run dev:worker   # Serves ./dist + /api/* with local SQLite D1
    ```
 3. Deploy (or merge to `main`), then each user can tap **Create account** or **Sign in** with their own username and password.
 
+## Google Sign-In Setup (Optional)
+1. In [Google Cloud Console](https://console.cloud.google.com/apis/credentials), create an **OAuth 2.0 Client ID** (Application type: **Web application**).
+2. Add your Authorized Redirect URI:
+   - Production: `https://fit.ezherebetskii.com/api/auth/google/callback`
+   - Local Wrangler dev (optional): `http://localhost:8787/api/auth/google/callback`
+3. Add the two secrets to your Cloudflare Worker (`bandfit` → **Settings → Variables and Secrets**, or via Wrangler):
+   ```bash
+   npx wrangler secret put GOOGLE_CLIENT_ID
+   npx wrangler secret put GOOGLE_CLIENT_SECRET
+   ```
+4. Once both secrets are set, **Continue with Google** and **Link Google** buttons appear automatically in the app.
+
 ## Attribution
 - Exercise data by [RepDB](https://repdb.co) (Free Tier, bundled for in-app use).

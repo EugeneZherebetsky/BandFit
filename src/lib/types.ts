@@ -144,6 +144,8 @@ export interface AuthUser {
   id: string
   username: string
   displayName: string
+  email?: string
+  hasGoogle?: boolean
 }
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'unauthorized' | 'unconfigured' | 'error'

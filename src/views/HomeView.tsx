@@ -5,6 +5,7 @@ import { WEEK_PLAN, WORKOUTS } from '../data/program'
 import { AuthSheet } from '../components/AuthSheet'
 import { CustomPlanSheet } from '../components/CustomPlanSheet'
 import { ExerciseSheet } from '../components/ExerciseSheet'
+import { GoogleButton } from '../components/GoogleButton'
 import { Icon } from '../components/Icon'
 import { WorkoutPreview } from '../components/WorkoutPreview'
 import {
@@ -41,7 +42,7 @@ export function HomeView({
   onResume: () => void
   onToast: (msg: string) => void
 }) {
-  const { user, authLoading, settings, sessions, customPlans, active, savePlan, deletePlan } = useStore()
+  const { user, authLoading, googleAuthEnabled, settings, sessions, customPlans, active, savePlan, deletePlan } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
   const [preview, setPreview] = useState<WorkoutId | null>(null)
@@ -101,7 +102,14 @@ export function HomeView({
               </div>
             </div>
           </div>
-          <div className="row" style={{ gap: 8 }}>
+          <div className="row wrap" style={{ gap: 8 }}>
+            {googleAuthEnabled && (
+              <GoogleButton
+                id="home-google-sign-in"
+                compact
+                label={t('Google', 'Google')}
+              />
+            )}
             <button
               type="button"
               className="btn btn-primary"

@@ -43,6 +43,7 @@ function loadNamespace(userId: string | null) {
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null)
   const [authLoading, setAuthLoading] = useState(true)
+  const [googleAuthEnabled, setGoogleAuthEnabled] = useState(false)
 
   const [settings, setSettings] = useState<Settings>(DEFAULT_SETTINGS)
   const [sessions, setSessions] = useState<Session[]>([])
@@ -228,8 +229,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     ;(async () => {
       try {
-        const { user: me } = await syncApi.me()
+        const { user: me, googleEnabled } = await syncApi.me()
         if (cancelled) return
+        setGoogleAuthEnabled(Boolean(googleEnabled))
         if (me) {
           const ns = loadNamespace(me.id)
           setUser(me)
@@ -430,6 +432,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     () => ({
       user,
       authLoading,
+      googleAuthEnabled,
       settings,
       sessions,
       customPlans,
@@ -453,6 +456,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     [
       user,
       authLoading,
+      googleAuthEnabled,
       settings,
       sessions,
       customPlans,

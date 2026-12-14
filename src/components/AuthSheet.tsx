@@ -2,6 +2,7 @@ import { useState } from 'react'
 import type { FormEvent } from 'react'
 import { useI18n } from '../lib/i18n'
 import { useStore } from '../lib/store'
+import { GoogleButton } from './GoogleButton'
 import { Sheet } from './ui'
 
 export function AuthSheet({
@@ -13,7 +14,7 @@ export function AuthSheet({
   onClose: () => void
   onSuccess: (message: string) => void
 }) {
-  const { login, register } = useStore()
+  const { login, register, googleAuthEnabled } = useStore()
   const { t } = useI18n()
   const [mode, setMode] = useState<'login' | 'register'>(initialMode)
   const [username, setUsername] = useState('')
@@ -46,6 +47,19 @@ export function AuthSheet({
       onClose={onClose}
       id="auth-sheet"
     >
+      {googleAuthEnabled && (
+        <>
+          <GoogleButton
+            id="auth-google"
+            block
+            label={t('Continue with Google', 'Войти через Google')}
+          />
+          <div className="auth-divider">
+            <span>{t('or with username', 'или по логину')}</span>
+          </div>
+        </>
+      )}
+
       <div className="seg" role="group" aria-label={t('Authentication mode', 'Режим входа')} style={{ alignSelf: 'flex-start' }}>
         <button
           type="button"
