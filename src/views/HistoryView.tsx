@@ -25,7 +25,7 @@ function dayKey(d: Date): string {
 }
 
 export function HistoryView() {
-  const { sessions, deleteSession, settings, customPlans, updateSettings } = useStore()
+  const { user, sessions, deleteSession, settings, customPlans, updateSettings } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
   const [today] = useState(() => new Date())
@@ -113,8 +113,8 @@ export function HistoryView() {
             const iso = dateToISO(date)
             const list = byDay.get(k)
             const last = list?.[list.length - 1]
-            const planned = schedule[iso]
-            const canPlan = !last && (iso >= todayStr || !!planned)
+            const planned = user ? schedule[iso] : undefined
+            const canPlan = Boolean(user) && !last && (iso >= todayStr || !!planned)
             return (
               <button
                 key={k}
@@ -158,10 +158,12 @@ export function HistoryView() {
             <i style={{ background: 'var(--band)' }} />
             {t('Custom', 'Свой план')}
           </span>
-          <span>
-            <i style={{ border: '1.5px dashed var(--accent)', background: 'var(--accent-soft)' }} />
-            {t('Planned', 'Запланировано')}
-          </span>
+          {user && (
+            <span>
+              <i style={{ border: '1.5px dashed var(--accent)', background: 'var(--accent-soft)' }} />
+              {t('Planned', 'Запланировано')}
+            </span>
+          )}
         </div>
       </section>
 
