@@ -3,7 +3,9 @@ import { estimateSessionCalories, getAnyExercise, useCatalog } from '../data/cat
 import { WEEK_DAYS_RU } from '../data/exercises.ru'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
+import { ScheduleSheet } from '../components/ScheduleSheet'
 import { Sheet } from '../components/ui'
+import { dateToISO, scheduledLabel } from '../lib/schedule'
 import {
   fmtDateL,
   fmtDurationL,
@@ -14,7 +16,7 @@ import {
 } from '../lib/i18n'
 import { doneSets, totalReps } from '../lib/progress'
 import { useStore } from '../lib/store'
-import type { ExerciseId, Session } from '../lib/types'
+import type { ExerciseId, ScheduledWorkout, Session } from '../lib/types'
 
 const DOW_EN = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
@@ -23,13 +25,14 @@ function dayKey(d: Date): string {
 }
 
 export function HistoryView() {
-  const { sessions, deleteSession } = useStore()
+  const { sessions, deleteSession, settings, customPlans, updateSettings } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
   const [today] = useState(() => new Date())
   const [month, setMonth] = useState(() => new Date(today.getFullYear(), today.getMonth(), 1))
   const [open, setOpen] = useState<Session | null>(null)
   const [detailEx, setDetailEx] = useState<ExerciseId | null>(null)
+  const [schedulingDate, setSchedulingDate] = useState<string | null>(null)
 
   const byDay = useMemo(() => {
     const map = new Map<string, Session[]>()
@@ -55,10 +58,27 @@ export function HistoryView() {
   }, [month])
 
   const todayK = dayKey(today)
+  const todayStr = dateToISO(today)
+  const schedule = settings.schedule ?? {}
   const recent = useMemo(() => [...sessions].reverse(), [sessions])
   const dow = lang === 'ru' ? WEEK_DAYS_RU : DOW_EN
 
   const shiftMonth = (delta: number) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + delta, 1))
+
+  const saveScheduled = (item: ScheduledWorkout, previousDate?: string) => {
+    const next = { ...schedule }
+    if (previousDate && previousDate !== item.date) delete next[previousDate]
+    next[item.date] = item
+    updateSettings({ schedule: next })
+    setSchedulingDate(null)
+  }
+
+  const removeScheduled = (dateKey: string) => {
+    const next = { ...schedule }
+    delete next[dateKey]
+    updateSettings({ schedule: next })
+    setSchedulingDate(null)
+  }
 
   return (
     <div className="page" id="page-history">
@@ -90,8 +110,11 @@ export function HistoryView() {
           ))}
           {cells.map(({ date, out }) => {
             const k = dayKey(date)
+            const iso = dateToISO(date)
             const list = byDay.get(k)
             const last = list?.[list.length - 1]
+            const planned = schedule[iso]
+            const canPlan = !last && (iso >= todayStr || !!planned)
             return (
               <button
                 key={k}
@@ -100,12 +123,20 @@ export function HistoryView() {
                 data-out={out}
                 data-today={k === todayK}
                 data-w={last?.workout}
-                disabled={!last}
-                onClick={() => last && setOpen(last)}
+                data-planned={!last && !!planned}
+                disabled={!last && !canPlan}
+                onClick={() => {
+                  if (last) setOpen(last)
+                  else if (canPlan) setSchedulingDate(iso)
+                }}
                 title={
                   last
                     ? `${last.planName ?? t(`Workout ${last.workout}`, `Тренировка ${last.workout}`)} · ${fmtDurationL(last.durationSec, lang)}`
-                    : undefined
+                    : planned
+                      ? `${t('Planned:', 'Запланировано:')} ${scheduledLabel(planned, customPlans, lang)}`
+                      : canPlan
+                        ? t('Tap to schedule a workout', 'Нажмите, чтобы запланировать тренировку')
+                        : undefined
                 }
               >
                 {date.getDate()}
@@ -126,6 +157,10 @@ export function HistoryView() {
           <span>
             <i style={{ background: 'var(--band)' }} />
             {t('Custom', 'Свой план')}
+          </span>
+          <span>
+            <i style={{ border: '1.5px dashed var(--accent)', background: 'var(--accent-soft)' }} />
+            {t('Planned', 'Запланировано')}
           </span>
         </div>
       </section>
@@ -258,6 +293,16 @@ export function HistoryView() {
             <Icon name="trash" /> {t('Delete session', 'Удалить тренировку')}
           </button>
         </Sheet>
+      )}
+      {schedulingDate && (
+        <ScheduleSheet
+          initialDate={schedulingDate}
+          existing={schedule[schedulingDate] ?? null}
+          customPlans={customPlans}
+          onSave={saveScheduled}
+          onRemove={removeScheduled}
+          onClose={() => setSchedulingDate(null)}
+        />
       )}
       {detailEx !== null && <ExerciseSheet id={detailEx} onClose={() => setDetailEx(null)} />}
     </div>

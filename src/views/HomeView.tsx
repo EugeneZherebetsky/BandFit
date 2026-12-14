@@ -5,7 +5,9 @@ import { AuthSheet } from '../components/AuthSheet'
 import { CustomPlanSheet } from '../components/CustomPlanSheet'
 import { ExerciseSheet } from '../components/ExerciseSheet'
 import { Icon } from '../components/Icon'
+import { ScheduleSheet } from '../components/ScheduleSheet'
 import { WorkoutPreview } from '../components/WorkoutPreview'
+import { addDaysISO, dateToISO, formatScheduleDate, scheduledLabel } from '../lib/schedule'
 import {
   fmtDurationL,
   localizePhase,
@@ -25,7 +27,7 @@ import {
 import { elapsedMs } from '../lib/session'
 import { useStore } from '../lib/store'
 import { fmtClock, useNow } from '../lib/timer'
-import type { CustomPlan, ExerciseId, WorkoutId } from '../lib/types'
+import type { CustomPlan, ExerciseId, ScheduledWorkout, WorkoutId } from '../lib/types'
 
 export function HomeView({
   onStart,
@@ -38,12 +40,13 @@ export function HomeView({
   onResume: () => void
   onToast: (msg: string) => void
 }) {
-  const { user, authLoading, settings, sessions, customPlans, active, savePlan, deletePlan } = useStore()
+  const { user, authLoading, settings, sessions, customPlans, active, savePlan, deletePlan, updateSettings } = useStore()
   const { lang, t } = useI18n()
   useCatalog()
   const [preview, setPreview] = useState<WorkoutId | null>(null)
   const [detail, setDetail] = useState<ExerciseId | null>(null)
   const [editingPlan, setEditingPlan] = useState<CustomPlan | 'new' | null>(null)
+  const [schedulingDate, setSchedulingDate] = useState<string | null>(null)
   const [authModal, setAuthModal] = useState<'login' | 'register' | null>(null)
   const [today] = useState(() => new Date())
   const now = useNow(1000, !!active && active.pausedAt === null)
@@ -54,6 +57,53 @@ export function HomeView({
 
   const streak = weekStreak(sessions, 3, today)
   const hints = progressHints(sessions, settings)
+
+  const todayStr = dateToISO(today)
+  const completedDates = new Set(sessions.map((s) => dateToISO(new Date(s.startedAt))))
+  const schedule = settings.schedule ?? {}
+
+  const next7Days = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)
+    const iso = dateToISO(d)
+    const dow = d.toLocaleDateString(lang === 'ru' ? 'ru-RU' : 'en-US', { weekday: 'short' })
+    return { d, iso, dow, dayNum: d.getDate(), isToday: i === 0 }
+  })
+
+  const upcomingScheduled = Object.values(schedule)
+    .filter((item) => item.date >= todayStr)
+    .sort((a, b) => a.date.localeCompare(b.date))
+
+  const saveScheduled = (item: ScheduledWorkout, previousDate?: string) => {
+    const next = { ...schedule }
+    if (previousDate && previousDate !== item.date) delete next[previousDate]
+    next[item.date] = item
+    updateSettings({ schedule: next })
+    setSchedulingDate(null)
+    onToast(t('Workout scheduled', 'Тренировка запланирована'))
+  }
+
+  const removeScheduled = (dateKey: string) => {
+    const next = { ...schedule }
+    delete next[dateKey]
+    updateSettings({ schedule: next })
+    setSchedulingDate(null)
+    onToast(t('Removed from schedule', 'Удалено из расписания'))
+  }
+
+  const startScheduled = (item: ScheduledWorkout) => {
+    if (item.kind === 'Custom') {
+      const plan = item.planId ? customPlans.find((p) => p.id === item.planId) : undefined
+      if (!plan) {
+        onToast(t('That custom plan was deleted. Edit the scheduled day to pick another.', 'Этот план удалён. Выберите другой в расписании.'))
+        return
+      }
+      setSchedulingDate(null)
+      onStartCustom(plan)
+      return
+    }
+    setSchedulingDate(null)
+    onStart(item.kind)
+  }
 
   return (
     <div className="page" id="page-home">
@@ -231,6 +281,125 @@ export function HomeView({
         )}
       </section>
 
+      <section className="section" id="home-schedule">
+        <div className="section-head">
+          <h2>{t('Upcoming schedule', 'Расписание тренировок')}</h2>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            style={{ minHeight: 36, fontSize: '0.86rem', padding: '0 14px' }}
+            id="new-schedule-btn"
+            onClick={() => setSchedulingDate(schedule[todayStr] ? addDaysISO(today, 1) : todayStr)}
+          >
+            <Icon name="plus" /> {t('Plan workout', 'Запланировать')}
+          </button>
+        </div>
+
+        <div className="card card-pad stack" style={{ gap: 14 }}>
+          <div className="week-strip schedule-strip" role="group" aria-label={t('Next 7 days', 'Ближайшие 7 дней')}>
+            {next7Days.map(({ iso, dow, dayNum, isToday }) => {
+              const planned = schedule[iso]
+              const done = completedDates.has(iso)
+              const label = planned ? scheduledLabel(planned, customPlans, lang) : t('Tap to plan', 'Нажмите, чтобы запланировать')
+              const badgeText = planned
+                ? planned.kind === 'Custom'
+                  ? label.slice(0, 1).toUpperCase()
+                  : planned.kind
+                : null
+              return (
+                <button
+                  key={iso}
+                  type="button"
+                  className="day day-btn"
+                  id={`schedule-day-${iso}`}
+                  data-done={done}
+                  data-planned={!!planned}
+                  data-today={isToday}
+                  onClick={() => setSchedulingDate(iso)}
+                  title={`${dow} ${dayNum} · ${label}`}
+                >
+                  <span style={{ textTransform: 'capitalize' }}>{dow}</span>
+                  <span className="day-num num">{dayNum}</span>
+                  <span className="day-dot" data-w={planned?.kind}>
+                    {done ? (
+                      <Icon name="check" strokeWidth={3} />
+                    ) : badgeText ? (
+                      badgeText
+                    ) : (
+                      <Icon name="plus" />
+                    )}
+                  </span>
+                </button>
+              )
+            })}
+          </div>
+
+          {upcomingScheduled.length === 0 ? (
+            <p className="tiny muted">
+              {t(
+                'Tap any day above or “Plan workout” to schedule your next trainings.',
+                'Нажмите на любой день выше или «Запланировать», чтобы составить график тренировок.',
+              )}
+            </p>
+          ) : (
+            <div className="list" style={{ borderTop: '1px solid var(--line-soft)', paddingTop: 6 }}>
+              {upcomingScheduled.map((item) => {
+                const label = scheduledLabel(item, customPlans, lang)
+                const done = completedDates.has(item.date)
+                const isCustomMissing =
+                  item.kind === 'Custom' && !(item.planId && customPlans.some((p) => p.id === item.planId))
+                return (
+                  <div className="list-item wrap" key={item.date} style={{ padding: '10px 0', gap: 10 }}>
+                    <span className="w-badge" data-w={item.kind}>
+                      {item.kind === 'Custom' ? label.slice(0, 1).toUpperCase() : item.kind}
+                    </span>
+                    <div className="grow">
+                      <div className="row wrap" style={{ gap: 6 }}>
+                        <span style={{ fontWeight: 750 }}>{label}</span>
+                        <span className="tag">{formatScheduleDate(item.date, today, lang)}</span>
+                        {done && <span className="tag tag-band">{t('Done', 'Выполнено')}</span>}
+                      </div>
+                      {item.note && <div className="small muted">{item.note}</div>}
+                    </div>
+                    <div className="row" style={{ gap: 6 }}>
+                      {!isCustomMissing && (
+                        <button
+                          type="button"
+                          className={item.date === todayStr && !done ? 'btn btn-primary' : 'btn btn-ghost'}
+                          style={{ minHeight: 34, padding: '0 12px', fontSize: '0.84rem' }}
+                          id={`start-scheduled-${item.date}`}
+                          onClick={() => startScheduled(item)}
+                        >
+                          <Icon name="play" /> {t('Start', 'Начать')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="btn btn-quiet btn-icon"
+                        style={{ ['--h' as string]: '34px' }}
+                        aria-label={t(`Edit ${label}`, `Изменить «${label}»`)}
+                        onClick={() => setSchedulingDate(item.date)}
+                      >
+                        <Icon name="edit" />
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-quiet btn-icon"
+                        style={{ ['--h' as string]: '34px', color: 'var(--danger)' }}
+                        aria-label={t(`Remove ${label}`, `Удалить «${label}»`)}
+                        onClick={() => removeScheduled(item.date)}
+                      >
+                        <Icon name="trash" />
+                      </button>
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          )}
+        </div>
+      </section>
+
       <section className="stats" aria-label={t('Training summary', 'Сводка тренировок')}>
         <div className="card stat">
           <b className="num">{sessions.length}</b>
@@ -382,6 +551,17 @@ export function HomeView({
             setEditingPlan(null)
             onStartCustom(plan)
           }}
+        />
+      )}
+      {schedulingDate && (
+        <ScheduleSheet
+          initialDate={schedulingDate}
+          existing={schedule[schedulingDate] ?? null}
+          customPlans={customPlans}
+          onSave={saveScheduled}
+          onRemove={removeScheduled}
+          onStart={startScheduled}
+          onClose={() => setSchedulingDate(null)}
         />
       )}
       {authModal && <AuthSheet initialMode={authModal} onClose={() => setAuthModal(null)} onSuccess={onToast} />}

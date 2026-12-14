@@ -144,7 +144,7 @@ export function cleanSessions(list: unknown): { sessions: Session[]; dropped: nu
 
 /** Merges known, well-typed fields over the defaults; anything else is ignored. */
 export function cleanSettings(v: unknown): Settings {
-  const out: Settings = { ...DEFAULT_SETTINGS, swaps: {} }
+  const out: Settings = { ...DEFAULT_SETTINGS, swaps: {}, schedule: {} }
   if (!isObj(v)) return out
   if (v.programStart === null || isCalendarDate(v.programStart)) out.programStart = v.programStart
   for (const k of ['hasDoorAnchor', 'sound', 'vibration', 'keepAwake', 'showSafetyCheck'] as const) {
@@ -156,6 +156,24 @@ export function cleanSettings(v: unknown): Settings {
   if (v.theme === 'light' || v.theme === 'dark' || v.theme === 'system') out.theme = v.theme
   if (isObj(v.swaps)) {
     for (const [key, id] of Object.entries(v.swaps)) if (isExerciseId(id)) out.swaps[key] = id
+  }
+  if (isObj(v.schedule)) {
+    for (const [dateKey, raw] of Object.entries(v.schedule)) {
+      if (!isCalendarDate(dateKey) || !isObj(raw)) continue
+      const kind = raw.kind
+      if (kind !== 'A' && kind !== 'B' && kind !== 'Custom') continue
+      const planId = typeof raw.planId === 'string' && raw.planId.trim() ? raw.planId.trim() : undefined
+      const planName = typeof raw.planName === 'string' && raw.planName.trim() ? raw.planName.trim().slice(0, 80) : undefined
+      if (kind === 'Custom' && !planId && !planName) continue
+      const note = typeof raw.note === 'string' && raw.note.trim() ? raw.note.trim().slice(0, 120) : undefined
+      out.schedule[dateKey] = {
+        date: dateKey,
+        kind,
+        ...(planId ? { planId } : {}),
+        ...(planName ? { planName } : {}),
+        ...(note ? { note } : {}),
+      }
+    }
   }
   return out
 }
