@@ -401,7 +401,7 @@ export function getExercise(id: number): Exercise {
   return ex
 }
 
-const FLAT_PAIR_CORE_IDS = new Set([1, 2, 4, 6, 8, 9])
+const FLAT_PAIR_CORE_IDS = new Set([1, 2, 4, 6, 8, 9, 10, 11, 12, 13, 14, 15])
 
 export function exerciseImages(id: number): string[] {
   const num = String(id).padStart(2, '0')
