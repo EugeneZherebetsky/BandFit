@@ -1,3 +1,5 @@
+import { MCP_CORS_HEADERS, handleMcpPost } from './mcp'
+
 export interface Env {
   ASSETS: Fetcher
   DB?: D1Database
@@ -6,6 +8,17 @@ export interface Env {
   GOOGLE_CLIENT_SECRET?: string
   /** Cloudflare rate limiting binding for sign-in endpoints, keyed by client IP. Optional in local dev. */
   AUTH_RATE_LIMITER?: RateLimit
+}
+
+interface ApiTokenRow {
+  id: string
+  user_id: string
+  label: string
+  token_prefix: string
+  token_hash: string
+  scopes: string
+  created_at: number
+  last_used_at: number | null
 }
 
 interface UserRow {
@@ -114,6 +127,19 @@ async function ensureSchema(db: D1Database): Promise<void> {
         PRIMARY KEY (user_id, kind, id)
       )`,
     ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS api_tokens (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL,
+        label TEXT NOT NULL,
+        token_prefix TEXT NOT NULL,
+        token_hash TEXT NOT NULL UNIQUE,
+        scopes TEXT NOT NULL DEFAULT 'read',
+        created_at INTEGER NOT NULL,
+        last_used_at INTEGER
+      )`,
+    ),
+    db.prepare('CREATE INDEX IF NOT EXISTS idx_api_tokens_user ON api_tokens(user_id, created_at DESC)'),
     db.prepare(
       `CREATE TABLE IF NOT EXISTS login_failures (
         username TEXT PRIMARY KEY,
@@ -980,12 +1006,159 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     })
   }
 
+  // ---------------- Personal API Tokens for MCP & Bots ----------------
+  if (path === '/api/tokens' && method === 'GET') {
+    const res = await db
+      .prepare('SELECT id, label, token_prefix, scopes, created_at, last_used_at FROM api_tokens WHERE user_id = ?1 ORDER BY created_at DESC')
+      .bind(userId)
+      .all<ApiTokenRow>()
+    return json({
+      tokens: (res.results ?? []).map((r) => ({
+        id: r.id,
+        label: r.label,
+        tokenPrefix: r.token_prefix,
+        scopes: r.scopes,
+        createdAt: r.created_at,
+        lastUsedAt: r.last_used_at,
+      })),
+    })
+  }
+
+  if (path === '/api/tokens' && method === 'POST') {
+    const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
+    const label = typeof body?.label === 'string' && body.label.trim() ? body.label.trim().slice(0, 48) : 'MCP Bot'
+    const scopes = body?.scopes === 'read,write' ? 'read,write' : 'read'
+
+    const countRow = await db
+      .prepare('SELECT COUNT(*) as n FROM api_tokens WHERE user_id = ?1')
+      .bind(userId)
+      .first<{ n: number }>()
+    if ((countRow?.n ?? 0) >= 10) {
+      return json({ error: 'Maximum of 10 active API tokens reached. Revoke an unused token first.' }, 400)
+    }
+
+    const id = crypto.randomUUID()
+    const rawToken = `fa_${randomHex(24)}`
+    const tokenPrefix = `${rawToken.slice(0, 10)}…`
+    const tokenHash = await sha256Hex(rawToken)
+
+    await db
+      .prepare(
+        'INSERT INTO api_tokens (id, user_id, label, token_prefix, token_hash, scopes, created_at, last_used_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, NULL)',
+      )
+      .bind(id, userId, label, tokenPrefix, tokenHash, scopes, now)
+      .run()
+
+    return json(
+      {
+        token: rawToken,
+        item: { id, label, tokenPrefix, scopes, createdAt: now, lastUsedAt: null },
+      },
+      201,
+    )
+  }
+
+  if (path.startsWith('/api/tokens/') && method === 'DELETE') {
+    const id = decodeURIComponent(path.slice('/api/tokens/'.length))
+    if (!id) return json({ error: 'Missing token id.' }, 400)
+    await db.prepare('DELETE FROM api_tokens WHERE id = ?1 AND user_id = ?2').bind(id, userId).run()
+    return json({ ok: true, id })
+  }
+
   return json({ error: 'Not found.' }, 404)
+}
+
+async function handleMcpRequest(request: Request, env: Env): Promise<Response> {
+  if (request.method === 'OPTIONS') {
+    return new Response(null, { status: 204, headers: MCP_CORS_HEADERS })
+  }
+  if (request.method !== 'POST') {
+    return new Response(
+      JSON.stringify({ error: 'FormArc MCP endpoint accepts JSON-RPC 2.0 POST requests with Authorization: Bearer <token>.' }),
+      {
+        status: 405,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          allow: 'POST, OPTIONS',
+          ...MCP_CORS_HEADERS,
+        },
+      },
+    )
+  }
+  if (!env.DB) {
+    return new Response(JSON.stringify({ error: 'Server database (D1) is not bound.' }), {
+      status: 503,
+      headers: { 'content-type': 'application/json; charset=utf-8', ...MCP_CORS_HEADERS },
+    })
+  }
+
+  const authHeader = request.headers.get('authorization') ?? ''
+  const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim())
+  const rawToken = match?.[1]?.trim() ?? ''
+  if (!rawToken) {
+    return new Response(JSON.stringify({ error: 'Missing Authorization: Bearer <token> header.' }), {
+      status: 401,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'www-authenticate': 'Bearer realm="FormArc MCP"',
+        ...MCP_CORS_HEADERS,
+      },
+    })
+  }
+
+  const db = env.DB
+  await ensureSchema(db)
+  const tokenHash = await sha256Hex(rawToken)
+  const row = await db
+    .prepare(
+      `SELECT t.id, t.user_id, t.scopes, u.username, u.display_name
+       FROM api_tokens t
+       JOIN users u ON u.id = t.user_id
+       WHERE t.token_hash = ?1`,
+    )
+    .bind(tokenHash)
+    .first<{ id: string; user_id: string; scopes: string; username: string; display_name: string }>()
+
+  if (!row) {
+    return new Response(JSON.stringify({ error: 'Invalid or revoked API token.' }), {
+      status: 401,
+      headers: {
+        'content-type': 'application/json; charset=utf-8',
+        'www-authenticate': 'Bearer realm="FormArc MCP", error="invalid_token"',
+        ...MCP_CORS_HEADERS,
+      },
+    })
+  }
+
+  // Update last_used_at asynchronously without delaying response significantly
+  await db.prepare('UPDATE api_tokens SET last_used_at = ?1 WHERE id = ?2').bind(Date.now(), row.id).run()
+
+  const scopeSet = new Set(row.scopes.split(',').map((s) => s.trim()))
+  return handleMcpPost(request, {
+    db,
+    assets: env.ASSETS,
+    requestUrl: request.url,
+    userId: row.user_id,
+    username: row.username,
+    displayName: row.display_name,
+    canWrite: scopeSet.has('write'),
+  })
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url)
+    if (url.pathname === '/mcp') {
+      try {
+        return await handleMcpRequest(request, env)
+      } catch (err) {
+        const message = err instanceof Error ? err.message : 'Internal server error'
+        return new Response(JSON.stringify({ error: message }), {
+          status: 500,
+          headers: { 'content-type': 'application/json; charset=utf-8', ...MCP_CORS_HEADERS },
+        })
+      }
+    }
     if (url.pathname.startsWith('/api/')) {
       try {
         return await handleApi(request, env)

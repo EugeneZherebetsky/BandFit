@@ -113,4 +113,26 @@ export const syncApi = {
       method: 'POST',
       body: JSON.stringify({ passphrase: passphrase ?? '' }),
     }),
+
+  listTokens: () => req<{ tokens: ApiTokenItem[] }>('/api/tokens', { method: 'GET' }),
+
+  createToken: (label: string, scopes: 'read' | 'read,write') =>
+    req<{ token: string; item: ApiTokenItem }>('/api/tokens', {
+      method: 'POST',
+      body: JSON.stringify({ label, scopes }),
+    }),
+
+  revokeToken: (id: string) =>
+    req<{ ok: boolean; id: string }>(`/api/tokens/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    }),
+}
+
+export interface ApiTokenItem {
+  id: string
+  label: string
+  tokenPrefix: string
+  scopes: 'read' | 'read,write' | string
+  createdAt: number
+  lastUsedAt: number | null
 }
