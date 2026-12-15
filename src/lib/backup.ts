@@ -175,6 +175,14 @@ export function cleanSettings(v: unknown): Settings {
       }
     }
   }
+  if (typeof v.timeZone === 'string' && v.timeZone.trim()) {
+    try {
+      Intl.DateTimeFormat(undefined, { timeZone: v.timeZone.trim() })
+      out.timeZone = v.timeZone.trim()
+    } catch {
+      // Ignore invalid IANA time zone.
+    }
+  }
   return out
 }
 

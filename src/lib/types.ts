@@ -137,6 +137,8 @@ export interface Settings {
   swaps: Record<string, ExerciseId>
   /** Planned workouts keyed by local calendar date (yyyy-mm-dd). */
   schedule: Record<string, ScheduledWorkout>
+  /** User's IANA time zone (e.g. "America/Los_Angeles", "Europe/Budapest") for calendar-date matching. */
+  timeZone?: string
   showSafetyCheck: boolean
 }
 

@@ -3,6 +3,7 @@ import type { ChangeEvent } from 'react'
 import { AuthSheet } from '../components/AuthSheet'
 import { GoogleButton } from '../components/GoogleButton'
 import { Icon } from '../components/Icon'
+import { McpAccessCard } from '../components/McpAccessCard'
 import { Switch } from '../components/ui'
 import { localizePhase, unitLabel, useI18n } from '../lib/i18n'
 import { todayISO, weekInfo } from '../lib/progress'
@@ -326,6 +327,8 @@ export function SettingsView({ onToast }: { onToast: (msg: string) => void }) {
           )}
         </div>
       </section>
+
+      {user && <McpAccessCard onToast={onToast} />}
 
       <section className="section">
         <h2>{t('Program & gear', 'Программа и инвентарь')}</h2>
