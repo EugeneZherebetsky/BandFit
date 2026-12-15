@@ -1,5 +1,5 @@
 {
-  // Cloudflare Worker that serves the built BandFit app (static files from ./dist)
+  // Cloudflare Worker that serves the built FormArc app (static files from ./dist)
   // plus the /api/* backend backed by Cloudflare D1 (SQLite).
   // Cloudflare builds with `npm run build`, then deploys with `npx wrangler deploy`.
   "name": "bandfit",
