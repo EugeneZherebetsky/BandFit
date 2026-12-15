@@ -44,8 +44,8 @@ interface RepDbRuEntry {
   tips?: string[]
 }
 
-/** The 3 muscle slugs in exercises.json that do not have a dedicated .webp icon file. */
-const MISSING_MUSCLE_ICONS = new Set(['forearms', 'quadratus_lumborum', 'supraspinatus'])
+/** Muscle slugs in exercises.json that do not have a dedicated .webp icon file. */
+const MISSING_MUSCLE_ICONS = new Set(['forearms', 'quadratus_lumborum', 'subscapularis', 'supraspinatus'])
 
 export function muscleIconUrl(slug: string): string | null {
   if (!slug || MISSING_MUSCLE_ICONS.has(slug)) return null

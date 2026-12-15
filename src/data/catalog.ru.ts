@@ -95,6 +95,7 @@ export const REPDB_SLUGS_RU: Record<string, string> = {
   rhomboids: 'Ромбовидные мышцы',
   serratus_anterior: 'Передняя зубчатая',
   soleus: 'Камбаловидная мышца',
+  subscapularis: 'Подлопаточная мышца',
   supraspinatus: 'Надостная мышца',
   tibialis_anterior: 'Передняя большеберцовая',
   transverse_abdominis: 'Поперечная мышца живота',
