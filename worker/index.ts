@@ -4,6 +4,8 @@ export interface Env {
   SYNC_SECRET?: string
   GOOGLE_CLIENT_ID?: string
   GOOGLE_CLIENT_SECRET?: string
+  /** Cloudflare rate limiting binding for sign-in endpoints, keyed by client IP. Optional in local dev. */
+  AUTH_RATE_LIMITER?: RateLimit
 }
 
 interface UserRow {
@@ -69,6 +71,13 @@ const COOKIE_NAME = 'bandfit_session'
 const OAUTH_COOKIE_NAME = 'bandfit_oauth_state'
 const SESSION_TTL_SEC = 60 * 60 * 24 * 90 // 90 days
 const PBKDF2_ITERATIONS = 100_000
+const MIN_PASSWORD_LENGTH = 8
+const MAX_PASSWORD_LENGTH = 256
+/** Failed password logins allowed per username inside LOGIN_WINDOW_MS before it is locked. */
+const LOGIN_MAX_FAILURES = 10
+const LOGIN_WINDOW_MS = 15 * 60 * 1000
+/** Salt used to hash a password for unknown usernames, so those requests take as long as real ones. */
+const DUMMY_SALT = '00000000000000000000000000000000'
 
 let schemaReady = false
 
@@ -103,6 +112,13 @@ async function ensureSchema(db: D1Database): Promise<void> {
         id TEXT NOT NULL,
         deleted_at INTEGER NOT NULL,
         PRIMARY KEY (user_id, kind, id)
+      )`,
+    ),
+    db.prepare(
+      `CREATE TABLE IF NOT EXISTS login_failures (
+        username TEXT PRIMARY KEY,
+        failures INTEGER NOT NULL,
+        window_start INTEGER NOT NULL
       )`,
     ),
   ])
@@ -288,6 +304,47 @@ async function getAuthenticatedUser(request: Request, db: D1Database): Promise<P
   }
 }
 
+/** True when this client IP has made too many sign-in attempts recently (Cloudflare rate limiting binding). */
+async function ipRateLimited(request: Request, env: Env, scope: string): Promise<boolean> {
+  if (!env.AUTH_RATE_LIMITER) return false
+  const ip = request.headers.get('cf-connecting-ip') ?? 'unknown'
+  const { success } = await env.AUTH_RATE_LIMITER.limit({ key: `${scope}:${ip}` })
+  return !success
+}
+
+function tooManyAttempts(retryAfterSec: number): Response {
+  return json(
+    { error: 'Too many attempts. Please wait a few minutes and try again.' },
+    429,
+    { 'retry-after': String(Math.max(1, Math.ceil(retryAfterSec))) },
+  )
+}
+
+/** Seconds until this username may try a password again, or 0 when it is not locked. */
+async function loginLockSeconds(db: D1Database, username: string, now: number): Promise<number> {
+  const row = await db
+    .prepare('SELECT failures, window_start FROM login_failures WHERE username = ?1')
+    .bind(username)
+    .first<{ failures: number; window_start: number }>()
+  if (!row || row.failures < LOGIN_MAX_FAILURES) return 0
+  const remainingMs = row.window_start + LOGIN_WINDOW_MS - now
+  return remainingMs > 0 ? remainingMs / 1000 : 0
+}
+
+async function recordLoginFailure(db: D1Database, username: string, now: number): Promise<void> {
+  await db.batch([
+    db.prepare('DELETE FROM login_failures WHERE window_start < ?1').bind(now - LOGIN_WINDOW_MS),
+    db
+      .prepare(
+        `INSERT INTO login_failures (username, failures, window_start) VALUES (?1, 1, ?2)
+        ON CONFLICT(username) DO UPDATE SET
+          failures = CASE WHEN ?2 - window_start >= ?3 THEN 1 ELSE failures + 1 END,
+          window_start = CASE WHEN ?2 - window_start >= ?3 THEN ?2 ELSE window_start END`,
+      )
+      .bind(username, now, LOGIN_WINDOW_MS),
+  ])
+}
+
 function normalizeUsername(raw: unknown): string | null {
   if (typeof raw !== 'string') return null
   const u = raw.trim().toLowerCase()
@@ -460,6 +517,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) {
       return json({ error: 'Google sign-in is not configured on this server.' }, 503)
     }
+    if (await ipRateLimited(request, env, 'google')) return tooManyAttempts(60)
     const state = randomHex(24)
     const verifierBytes = new Uint8Array(32)
     crypto.getRandomValues(verifierBytes)
@@ -587,6 +645,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   }
 
   if (path === '/api/auth/register' && method === 'POST') {
+    if (await ipRateLimited(request, env, 'register')) return tooManyAttempts(60)
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
     const username = normalizeUsername(body?.username)
     const password = typeof body?.password === 'string' ? body.password : ''
@@ -596,8 +655,11 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     if (!username) {
       return json({ error: 'Username must be 3–24 characters (letters, numbers, _ or -).' }, 400)
     }
-    if (password.length < 6) {
-      return json({ error: 'Password must be at least 6 characters.' }, 400)
+    if (password.length < MIN_PASSWORD_LENGTH) {
+      return json({ error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters.` }, 400)
+    }
+    if (password.length > MAX_PASSWORD_LENGTH) {
+      return json({ error: `Password must be at most ${MAX_PASSWORD_LENGTH} characters.` }, 400)
     }
 
     const existing = await db.prepare('SELECT id FROM users WHERE username = ?1').bind(username).first()
@@ -623,22 +685,26 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
   }
 
   if (path === '/api/auth/login' && method === 'POST') {
+    if (await ipRateLimited(request, env, 'login')) return tooManyAttempts(60)
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
     const username = normalizeUsername(body?.username)
     const password = typeof body?.password === 'string' ? body.password : ''
-    if (!username || !password) {
+    if (!username || !password || password.length > MAX_PASSWORD_LENGTH) {
       return json({ error: 'Invalid username or password.' }, 401)
     }
+
+    const lockedFor = await loginLockSeconds(db, username, now)
+    if (lockedFor > 0) return tooManyAttempts(lockedFor)
 
     const row = await db.prepare('SELECT * FROM users WHERE username = ?1').bind(username).first<UserRow>()
-    if (!row || !row.password_hash || !row.password_salt) {
+    const hasPassword = Boolean(row?.password_hash && row?.password_salt)
+    // Always hash, even for unknown users, so response time does not reveal which usernames exist.
+    const computed = await hashPassword(password, hasPassword ? row!.password_salt : DUMMY_SALT)
+    if (!row || !hasPassword || !safeEqual(computed, row.password_hash)) {
+      await recordLoginFailure(db, username, now)
       return json({ error: 'Invalid username or password.' }, 401)
     }
-
-    const computed = await hashPassword(password, row.password_salt)
-    if (!safeEqual(computed, row.password_hash)) {
-      return json({ error: 'Invalid username or password.' }, 401)
-    }
+    await db.prepare('DELETE FROM login_failures WHERE username = ?1').bind(username).run()
 
     const token = await createAuthSession(db, row.id, now)
     return json(
