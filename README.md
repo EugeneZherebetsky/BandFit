@@ -15,6 +15,7 @@ npm install
 npm run dev          # Frontend dev server (localStorage only)
 npm run build        # Type-check app + worker and build ./dist
 npm run lint         # oxlint
+npm test             # Vitest: worker API tests (in-memory SQLite) + app logic tests
 ```
 
 ### Local Full-Stack Dev (Worker + Local D1 SQLite)

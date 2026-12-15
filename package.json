@@ -8,6 +8,8 @@
     "dev:worker": "wrangler dev",
     "build": "tsc -b && vite build",
     "lint": "oxlint",
+    "test": "vitest run",
+    "test:watch": "vitest",
     "preview": "vite preview",
     "db:migrate:local": "wrangler d1 migrations apply bandfit-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply bandfit-db --remote"
@@ -25,6 +27,7 @@
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
+    "vitest": "^5.1.2",
     "wrangler": "^4.173.1"
   }
 }
