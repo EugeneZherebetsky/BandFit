@@ -58,6 +58,7 @@ export function equipmentIconUrl(slug?: string | null): string | null {
 }
 
 export function formatSlug(slug: string): string {
+  if (slug === 'resistance_band') return 'Bands & Expanders'
   return slug
     .replace(/_/g, ' ')
     .replace(/\b\w/g, (ch) => ch.toUpperCase())
@@ -66,6 +67,14 @@ export function formatSlug(slug: string): string {
 export function formatSlugL(slug: string, lang: Language): string {
   if (lang === 'ru' && REPDB_SLUGS_RU[slug]) return REPDB_SLUGS_RU[slug]
   return formatSlug(slug)
+}
+
+export function normalizeEquipmentSlug(slug?: string | null): string {
+  if (!slug) return 'bodyweight'
+  if (slug === 'resistance_band' || slug === 'loop_band' || slug === 'core') {
+    return 'resistance_band'
+  }
+  return slug
 }
 
 export const MIN_EQUIPMENT_GROUP_SIZE = 10
@@ -84,12 +93,13 @@ export function buildEquipmentGroups(
   minCount = MIN_EQUIPMENT_GROUP_SIZE,
 ): EquipmentGroups {
   const counts = new Map<string, number>()
+  counts.set('resistance_band', CORE_COUNT)
   for (const c of catalogItems) {
-    const slug = c.equipment ?? 'bodyweight'
+    const slug = normalizeEquipmentSlug(c.equipment)
     counts.set(slug, (counts.get(slug) ?? 0) + 1)
   }
   const options: [string, number][] = []
-  const majorSlugs = new Set<string>(['core'])
+  const majorSlugs = new Set<string>()
   let otherCount = 0
   for (const [slug, n] of counts.entries()) {
     if (n >= minCount) {
@@ -109,9 +119,9 @@ export function matchesEquipmentFilter(
   majorSlugs: Set<string>,
 ): boolean {
   if (equip === 'all') return true
-  if (equip === 'bands') return e.equipmentSlug === 'resistance_band' || e.equipmentSlug === 'loop_band'
+  if (equip === 'bands' || equip === 'resistance_band') return e.equipmentSlug === 'resistance_band'
   if (equip === 'stretching') return e.category === 'stretching'
-  if (equip === 'other') return !e.isCore && !majorSlugs.has(e.equipmentSlug)
+  if (equip === 'other') return !majorSlugs.has(e.equipmentSlug)
   return e.equipmentSlug === equip
 }
 
@@ -272,7 +282,8 @@ function repdbNeedsAnchor(c: RepDbExercise): boolean {
 }
 
 function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
-  const eqSlug = c.equipment ?? 'bodyweight'
+  const rawEq = c.equipment ?? 'bodyweight'
+  const eqSlug = normalizeEquipmentSlug(c.equipment)
   const eqLabel = formatSlugL(eqSlug, lang)
   const prim = c.primary_muscles ?? []
   const sec = c.secondary_muscles ?? []
@@ -287,8 +298,10 @@ function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
   const searchText = [
     c.name_en,
     ru?.name ?? '',
+    rawEq,
     eqSlug,
     formatSlug(eqSlug),
+    REPDB_SLUGS_RU[rawEq] ?? '',
     REPDB_SLUGS_RU[eqSlug] ?? '',
     c.body_part,
     REPDB_SLUGS_RU[c.body_part] ?? '',
@@ -315,7 +328,7 @@ function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
     mechanic: c.mechanic,
     forceType: c.force_type,
     equipmentSlug: eqSlug,
-    equipmentIcon: equipmentIconUrl(c.equipment),
+    equipmentIcon: equipmentIconUrl(eqSlug),
     primaryMuscles: prim,
     secondaryMuscles: sec,
     setup: eqLabel,
@@ -324,7 +337,7 @@ function repdbToUnified(c: RepDbExercise, lang: Language): UnifiedExercise {
     tip: tips[0],
     tips,
     bandLabel: eqLabel,
-    band: eqSlug === 'resistance_band' || eqSlug === 'loop_band' ? 2 : 0,
+    band: eqSlug === 'resistance_band' ? 2 : 0,
     needsAnchor: repdbNeedsAnchor(c),
     isNew: false,
     unilateral: c.is_unilateral,
@@ -339,10 +352,10 @@ function coreToUnified(ex: Exercise, lang: Language): UnifiedExercise {
     id: loc.id,
     isCore: true,
     name: loc.name,
-    searchText: `${ex.name} ${loc.name} ${loc.focus} ${ex.group} ${loc.bandLabel}`.toLowerCase(),
+    searchText: `${ex.name} ${loc.name} ${loc.focus} ${ex.group} ${loc.bandLabel} resistance_band bands expanders ленты эспандеры`.toLowerCase(),
     group: loc.group,
     category: 'strength',
-    equipmentSlug: 'core',
+    equipmentSlug: 'resistance_band',
     equipmentIcon: equipmentIconUrl('resistance_band'),
     primaryMuscles: [],
     secondaryMuscles: [],

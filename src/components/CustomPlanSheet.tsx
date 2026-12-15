@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react'
 import {
-  CORE_COUNT,
   allCatalogUnified,
   allCoreUnified,
   buildEquipmentGroups,
@@ -485,9 +484,8 @@ export function CustomPlanSheet({
           {(
             [
               ['all', t('All', 'Все')],
-              ['core', t(`Core (${CORE_COUNT})`, `Базовые (${CORE_COUNT})`)],
+              ['resistance_band', t('Bands & Expanders', 'Ленты и эспандеры')],
               ['bodyweight', t('Bodyweight', 'Свой вес')],
-              ['bands', t('Bands', 'Ленты')],
               ['dumbbell', t('Dumbbell', 'Гантели')],
               ['barbell', t('Barbell', 'Штанга')],
               ['kettlebell', t('Kettlebell', 'Гиря')],
@@ -513,14 +511,13 @@ export function CustomPlanSheet({
           className="input"
           style={{ padding: '7px 10px', fontSize: '0.84rem' }}
           aria-label={t('Filter by equipment', 'Фильтр по оборудованию')}
-          value={equip === 'bands' || equip === 'stretching' ? 'all' : equip}
+          value={equip === 'stretching' ? 'all' : equip}
           onChange={(e) => {
             setEquip(e.target.value)
             setPickerLimit(PICKER_PAGE)
           }}
         >
           <option value="all">{t('All equipment', 'Всё оборудование')}</option>
-          <option value="core">{t(`Core Band Guide (${CORE_COUNT})`, `Базовые с лентой (${CORE_COUNT})`)}</option>
           {equipmentGroups.options.map(([slug, n]) => (
             <option key={slug} value={slug}>
               {formatSlugL(slug, lang)} ({n})

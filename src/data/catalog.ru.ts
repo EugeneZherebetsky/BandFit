@@ -43,7 +43,7 @@ export const REPDB_SLUGS_RU: Record<string, string> = {
   plyo_box: 'Плиометрический бокс',
   preacher_curl_machine: 'Скамья Скотта (тренажёр)',
   pull_up_bar: 'Турник',
-  resistance_band: 'Резиновая лента',
+  resistance_band: 'Ленты и эспандеры',
   reverse_fly_machine: 'Обратная бабочка',
   rings: 'Гимнастические кольца',
   rower: 'Гребной тренажёр',
