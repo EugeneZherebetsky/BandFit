@@ -40,7 +40,7 @@ export function LibraryView() {
 
   const counts = useMemo(() => {
     let bodyweight = 0
-    let bands = 0
+    let bands = CORE_COUNT
     let dumbbell = 0
     let barbell = 0
     let kettlebell = 0
@@ -55,7 +55,6 @@ export function LibraryView() {
     }
     return {
       total: CORE_COUNT + catalogItems.length,
-      core: CORE_COUNT,
       bodyweight,
       bands,
       dumbbell,
@@ -132,14 +131,11 @@ export function LibraryView() {
         <button type="button" className="chip" id="equip-all" aria-pressed={equip === 'all'} onClick={() => selectEquip('all')}>
           {t(`All (${counts.total})`, `Все (${counts.total})`)}
         </button>
-        <button type="button" className="chip" id="equip-core" aria-pressed={equip === 'core'} onClick={() => selectEquip('core')}>
-          {t(`Core guide (${counts.core})`, `Базовые (${counts.core})`)}
+        <button type="button" className="chip" id="equip-bands" aria-pressed={equip === 'resistance_band'} onClick={() => selectEquip('resistance_band')}>
+          {t(`Bands & Expanders (${counts.bands})`, `Ленты и эспандеры (${counts.bands})`)}
         </button>
         <button type="button" className="chip" id="equip-bodyweight" aria-pressed={equip === 'bodyweight'} onClick={() => selectEquip('bodyweight')}>
           {t(`Bodyweight (${counts.bodyweight})`, `Свой вес (${counts.bodyweight})`)}
-        </button>
-        <button type="button" className="chip" id="equip-bands" aria-pressed={equip === 'bands'} onClick={() => selectEquip('bands')}>
-          {t(`Bands (${counts.bands})`, `Ленты (${counts.bands})`)}
         </button>
         <button type="button" className="chip" id="equip-dumbbell" aria-pressed={equip === 'dumbbell'} onClick={() => selectEquip('dumbbell')}>
           {t(`Dumbbell (${counts.dumbbell})`, `Гантели (${counts.dumbbell})`)}
@@ -163,11 +159,10 @@ export function LibraryView() {
           id="library-equipment-select"
           style={{ width: 'auto', minWidth: 165, padding: '7px 10px', fontSize: '0.84rem' }}
           aria-label={t('Filter by equipment', 'Фильтр по оборудованию')}
-          value={equip === 'bands' ? 'all' : equip}
+          value={equip}
           onChange={(e) => selectEquip(e.target.value)}
         >
           <option value="all">{t('All equipment', 'Всё оборудование')}</option>
-          <option value="core">{t(`Core Band Guide (${CORE_COUNT})`, `Базовые с лентой (${CORE_COUNT})`)}</option>
           {equipmentGroups.options.map(([slug, n]) => (
             <option key={slug} value={slug}>
               {formatSlugL(slug, lang)} ({n})
