@@ -47,5 +47,26 @@ npm run dev:worker   # Serves ./dist + /api/* with local SQLite D1
    ```
 4. Once both secrets are set, **Continue with Google** and **Link Google** buttons appear automatically in the app.
 
+## MCP Server (AI Assistants & Bots)
+FormArc exposes a per-user **Streamable HTTP MCP** endpoint at `https://fit.ezherebetskii.com/mcp` authenticated via personal API tokens (`Authorization: Bearer fa_...`, SHA-256 hashed in D1).
+
+1. Sign in to FormArc and open **Settings → MCP & bot access**.
+2. Create a **Read-only** or **Read & Write** token and click **Copy MCP JSON config**.
+3. Paste into your MCP client (Claude Desktop, Antigravity, Cursor, or custom bot):
+   ```json
+   {
+     "mcpServers": {
+       "formarc": {
+         "url": "https://fit.ezherebetskii.com/mcp",
+         "headers": {
+           "Authorization": "Bearer fa_your_token_here"
+         }
+       }
+     }
+   }
+   ```
+- **Read tools**: `get_training_summary`, `list_sessions`, `get_exercise_progress`, `list_plans`, `get_schedule`, `search_exercises`.
+- **Write tools** *(only when token has `Read & Write` scope)*: `save_plan`, `schedule_workout`, `unschedule_workout`.
+
 ## Attribution
 - Exercise data by [RepDB](https://repdb.co) (Free Tier, bundled for in-app use).
