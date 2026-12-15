@@ -69,7 +69,8 @@ export function HistoryView() {
     const next = { ...schedule }
     if (previousDate && previousDate !== item.date) delete next[previousDate]
     next[item.date] = item
-    updateSettings({ schedule: next })
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone
+    updateSettings({ schedule: next, ...(tz ? { timeZone: tz } : {}) })
     setSchedulingDate(null)
   }
 

@@ -155,6 +155,7 @@ const TOOLS: ToolDef[] = [
       properties: {
         from: { type: 'string', description: 'Optional start date inclusive (yyyy-mm-dd). Defaults to today.' },
         to: { type: 'string', description: 'Optional end date inclusive (yyyy-mm-dd).' },
+        timeZone: { type: 'string', description: 'Optional IANA time zone (e.g. "America/Los_Angeles", "Europe/Budapest") for local calendar-date matching. Defaults to the user’s saved time zone or UTC.' },
       },
     },
   },
@@ -238,12 +239,38 @@ const TOOLS: ToolDef[] = [
 ]
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
+const VALID_CORE_EXERCISE_IDS = new Set(Array.from({ length: 24 }, (_, i) => i + 1))
 
 function isCalendarDate(v: unknown): v is string {
   if (typeof v !== 'string' || !ISO_DATE_RE.test(v)) return false
   const [y, m, d] = v.split('-').map(Number)
   const dt = new Date(Date.UTC(y, m - 1, d))
   return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+}
+
+function isValidTimeZone(tz: unknown): tz is string {
+  if (typeof tz !== 'string' || !tz.trim()) return false
+  try {
+    Intl.DateTimeFormat(undefined, { timeZone: tz.trim() })
+    return true
+  } catch {
+    return false
+  }
+}
+
+function resolveTimeZone(explicit?: unknown, saved?: unknown): string {
+  if (isValidTimeZone(explicit)) return explicit.trim()
+  if (isValidTimeZone(saved)) return saved.trim()
+  return 'UTC'
+}
+
+function formatCalendarDate(ms: number, timeZone: string): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(new Date(ms))
 }
 
 function toUtcDateStr(ms: number): string {
@@ -425,15 +452,21 @@ async function runTool(ctx: McpContext, name: string, args: Record<string, unkno
   }
 
   if (name === 'get_schedule') {
-    const from = isCalendarDate(args.from) ? args.from : toUtcDateStr(Date.now())
-    const to = isCalendarDate(args.to) ? args.to : '9999-12-31'
-
     const [settingsRow, sessionsRes] = await Promise.all([
       db.prepare('SELECT value_json FROM app_settings WHERE key = ?1').bind(`settings:${userId}`).first<SettingsRow>(),
       db.prepare('SELECT started_at FROM sessions WHERE user_id = ?1').bind(userId).all<{ started_at: number }>(),
     ])
-    const completedDates = new Set((sessionsRes.results ?? []).map((s) => toUtcDateStr(s.started_at)))
-    const settings = settingsRow ? (JSON.parse(settingsRow.value_json) as { schedule?: Record<string, Record<string, unknown>> }) : {}
+    const settings = settingsRow
+      ? (JSON.parse(settingsRow.value_json) as {
+          schedule?: Record<string, Record<string, unknown>>
+          timeZone?: string
+        })
+      : {}
+    const timeZone = resolveTimeZone(args.timeZone, settings.timeZone)
+    const from = isCalendarDate(args.from) ? args.from : formatCalendarDate(Date.now(), timeZone)
+    const to = isCalendarDate(args.to) ? args.to : '9999-12-31'
+
+    const completedDates = new Set((sessionsRes.results ?? []).map((s) => formatCalendarDate(s.started_at, timeZone)))
     const schedule = settings.schedule ?? {}
 
     const items = Object.values(schedule)
@@ -444,7 +477,7 @@ async function runTool(ctx: McpContext, name: string, args: Record<string, unkno
         completed: completedDates.has(String(it.date)),
       }))
 
-    return { from, to: to === '9999-12-31' ? null : to, count: items.length, schedule: items }
+    return { timeZone, from, to: to === '9999-12-31' ? null : to, count: items.length, schedule: items }
   }
 
   if (name === 'search_exercises') {
@@ -500,11 +533,22 @@ async function runTool(ctx: McpContext, name: string, args: Record<string, unkno
     if (!Array.isArray(args.items) || args.items.length === 0 || args.items.length > 30) {
       throw new Error('Plan must contain between 1 and 30 exercises.')
     }
+    const repdb = await getCatalog(ctx.assets, ctx.requestUrl)
+    const validRepDbIds = repdb.length > 0 ? new Set(repdb.map((e) => e.id)) : null
+
     const cleanItems = args.items.map((raw, idx) => {
       if (!raw || typeof raw !== 'object') throw new Error(`Invalid item at index ${idx}.`)
       const it = raw as Record<string, unknown>
       const exId = it.exerciseId
-      if (typeof exId !== 'number' && (typeof exId !== 'string' || !/^[0-9a-zA-Z_-]{1,80}$/.test(exId))) {
+      if (typeof exId === 'number') {
+        if (!Number.isInteger(exId) || !VALID_CORE_EXERCISE_IDS.has(exId)) {
+          throw new Error(`Unknown numeric exerciseId ${exId} at index ${idx}. Use search_exercises to find valid IDs.`)
+        }
+      } else if (typeof exId === 'string') {
+        if (!/^[0-9a-zA-Z_-]{1,80}$/.test(exId) || (validRepDbIds && !validRepDbIds.has(exId))) {
+          throw new Error(`Unknown exerciseId "${exId}" at index ${idx}. Use search_exercises to find valid IDs.`)
+        }
+      } else {
         throw new Error(`Invalid exerciseId at index ${idx}.`)
       }
       const sets = Number(it.sets)
