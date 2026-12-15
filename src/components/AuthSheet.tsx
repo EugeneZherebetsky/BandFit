@@ -135,7 +135,7 @@ export function AuthSheet({
             type="password"
             className="input"
             autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-            placeholder={mode === 'register' ? t('At least 6 characters', 'Минимум 6 символов') : t('Enter password', 'Введите пароль')}
+            placeholder={mode === 'register' ? t('At least 8 characters', 'Минимум 8 символов') : t('Enter password', 'Введите пароль')}
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             required
