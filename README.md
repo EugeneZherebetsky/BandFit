@@ -4,9 +4,9 @@ A personal training web app built with React 19, TypeScript, Vite, and **Cloudfl
 
 ## Features
 - **Guided Workout Player**: Pre-workout safety check, 5-minute warm-up checklist with built-in hold timers, set-by-set rep and band strength logging (with superset grouping), full-screen rest countdown timer (`±15 s`, pause, audio/vibration cues, "Up next" preview), 5-minute cool-down stretches, and session summary with RPE and notes.
-- **Custom Daily Plans & Quick-Start Presets**: Build up to 10 custom daily plans alongside Workout A & B — start blank, copy Workout A/B, or load one of **6 curated 1-tap preset templates** (**Full Resistance Band**, **Lower Back Mobility & Core**, **Bodyweight Full Body**, **Dumbbell Full Body**, **Barbell Strength**, and **Kettlebell Conditioning**). Supports reordering, custom sets/reps/rest/supersets, and per-exercise **Bodyweight / Band / Weight (`kg`/`lb`)** load selection.
+- **Custom Daily Plans & Quick-Start Presets**: Build up to 10 custom daily plans — start blank or load one of **6 curated 1-tap preset templates** (**Full Resistance Band**, **Lower Back Mobility & Core**, **Bodyweight Full Body**, **Dumbbell Full Body**, **Barbell Strength**, and **Kettlebell Conditioning**). Supports reordering, custom sets/reps/rest/supersets, and per-exercise **Bodyweight / Band / Weight (`kg`/`lb`)** load selection.
 - **Multi-User Accounts & Server-Side Sync (Cloudflare D1)**: Open username + password sign-up backed by PBKDF2 password hashing and `HttpOnly` session cookies. Every user shares the 724-exercise library while their custom plans, workout history, and settings are strictly isolated per account in Cloudflare D1 SQLite (with offline-first local caching).
-- **Alternating A/B Program & 8-Week Progression**: Tracks your current week and phase (Learn → Build → Push → Recover), suggests Workout A/B automatically, flags exercises ready to progress, and supports per-slot swap-ins and a no-door-anchor toggle.
+- **Workout Schedule & 8-Week Progression** (signed-in users): Plan upcoming trainings from your custom plans, and track your current week and phase (Learn → Build → Push → Recover), with flags for exercises that are ready to progress. Older scheduled workouts that used the original Workout A/B program keep working.
 - **Exercise Library, History & Guide**: **724 total exercises** — 16 unique core resistance band illustrations (8 exact duplicates were replaced by their RepDB equivalents) plus the **entire 708-exercise RepDB Free Tier** bundled locally in `public/repdb/` (**1,231 flat 512×512 WebP illustrations**, **29 muscle icons**, **64 equipment icons**, target & secondary muscles, body part, category, difficulty, mechanic, force type, and **MET calorie estimates** — zero external CDN or API calls). Includes equipment/category/difficulty/muscle filters, per-exercise progress charts, monthly calendar, full training guide, EN/RU UI localization, Light/Dark/Auto theme, and JSON backup export/import.
 
 ## Development
@@ -46,6 +46,12 @@ npm run dev:worker   # Serves ./dist + /api/* with local SQLite D1
    npx wrangler secret put GOOGLE_CLIENT_SECRET
    ```
 4. Once both secrets are set, **Continue with Google** and **Link Google** buttons appear automatically in the app.
+
+## Internal names
+The app was first called BandFit. Some internal identifiers keep that name on purpose, because renaming them would break existing deployments or user data:
+- Cloudflare Worker `bandfit` and D1 database `bandfit-db` (renaming creates new resources and moves the custom domain).
+- Cookies `bandfit_session` / `bandfit_oauth_state` (renaming signs everyone out).
+- Browser storage keys `bandfit.*` (renaming hides existing local data unless migrated).
 
 ## Attribution
 - Exercise data by [RepDB](https://repdb.co) (Free Tier, bundled for in-app use).
