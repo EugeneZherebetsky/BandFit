@@ -689,7 +689,7 @@ async function handleApi(request: Request, env: Env): Promise<Response> {
     const body = (await request.json().catch(() => null)) as Record<string, unknown> | null
     const username = normalizeUsername(body?.username)
     const password = typeof body?.password === 'string' ? body.password : ''
-    if (!username || !password || password.length > MAX_PASSWORD_LENGTH) {
+    if (!username || !password) {
       return json({ error: 'Invalid username or password.' }, 401)
     }
 
